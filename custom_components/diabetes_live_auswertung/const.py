@@ -5,7 +5,7 @@ from __future__ import annotations
 DOMAIN = "diabetes_live_auswertung"
 NAME = "peBs Diabetes-Live-Auswertung"
 GERAET = "Diabetes-Live-Auswertung"
-VERSION = "1.0.1"
+VERSION = "1.0.2"
 REPO = "https://github.com/bryce2071/peBs-diabetes-live-auswertung"
 
 ORDNER = "diabetes_live_auswertung"  # <config>/diabetes_live_auswertung/

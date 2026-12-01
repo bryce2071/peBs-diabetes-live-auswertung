@@ -673,6 +673,7 @@ TIPPS: dict[str, str] = {
     "nicht_eingegeben": "Auch Snacks und kleine Mahlzeiten eingeben. Ohne Eingabe kann der Loop erst nachträglich korrigieren.",
     "bolus_reduziert": "Den Mahlzeitenbolus des DBLG1 übernehmen. Ist danach Bewegung geplant, lieber Sport ankündigen.",
     "starker_anstieg": "KH-Menge prüfen (eher mehr als gedacht?) und fett- oder eiweißreiche Mahlzeiten als „fettreich“ eingeben.",
+    "nachschlag": "Isst du in mehreren Portionen, alles möglichst gleich zu Beginn als eine Mahlzeit eingeben.",
     "hoch_gestartet": "Ist der Wert vor dem Essen schon hoch, die Mahlzeit eingeben und mit dem Essen etwas warten (Spritz-Ess-Abstand) – den passenden Abstand mit dem Team klären.",
     "korrektur_hypo": "Der Unterzucker folgte auf die Korrektur eines Hochs – am meisten hilft, das Hoch zu vermeiden. Fordert das DBLG1 KH an, sie gleich nehmen.",
     "hypo_nach_mahlzeit": "KH-Angabe prüfen (weniger gegessen als eingegeben?) und Bewegung nach dem Essen als Sport ankündigen.",
@@ -856,7 +857,8 @@ def auswerten_phase(
                 note = 1
         if m["eingegeben"]:
             g0, trend = mz.get("start"), mz.get("trend")
-            vorher = d.kurve.zwischen(a - 45 * MIN, a + MIN)
+            davor_gegessen = any(a - 90 * MIN <= x["_t"] < a - MIN for x in d.liste("mahlzeit") if x not in m["teile"])
+            vorher = [] if davor_gegessen else d.kurve.zwischen(a - 45 * MIN, a + MIN)
             tief = min(vorher, key=lambda p_: p_[1]) if vorher else None
             schon_seit = None
             if tief and g0 is not None and g0 - tief[1] >= 25 and (a - tief[0]) >= 10 * MIN:
@@ -866,7 +868,8 @@ def auswerten_phase(
                 ursachen.append(_ursache("spaet_eingegeben", f"Der Wert stieg schon ab {uhr(schon_seit, tz)} von {tief[1]} auf {g0} – "
                                                              f"die Mahlzeit wurde erst {dauer((a - schon_seit).total_seconds() / 60)} "
                                                              "später eingegeben.", 3 if (spitze or 0) > k["ober"] else 1))
-            elif (trend is not None and trend >= 1.5) or (g0 is not None and g0 > k["ober"] and trend is not None and trend > 0.5):
+            elif not davor_gegessen and ((trend is not None and trend >= 1.5)
+                                         or (g0 is not None and g0 > k["ober"] and trend is not None and trend > 0.5)):
                 teile = []
                 if g0 is not None:
                     teile.append(f"Wert {g0}")
@@ -879,7 +882,10 @@ def auswerten_phase(
                 ursachen.append(_ursache("bolus_reduziert", f"Mahlzeitenbolus von Hand gekürzt: {z(ab)} statt {z(empf)} E.",
                                          3 if (spitze or 0) > k["ober"] else 1))
             spaet = any(u["code"] == "spaet_eingegeben" for u in ursachen)
-            if spitze is not None and spitze > k["ober"] and g0 is not None and g0 > k["ober"] and not spaet:
+            if davor_gegessen and spitze is not None and spitze > k["ober"]:
+                ursachen.append(_ursache("nachschlag", f"Die Mahlzeit kam kurz nach einer anderen – beide Anstiege addierten "
+                                                       f"sich bis {spitze}.", 1))
+            elif spitze is not None and spitze > k["ober"] and g0 is not None and g0 > k["ober"] and not spaet:
                 ursachen.append(_ursache("hoch_gestartet", f"Die Mahlzeit begann schon bei {g0} – von dort aus reichte ein "
                                                            f"kleiner Anstieg bis {spitze}.", 2))
             elif (spitze is not None and spitze > k["ober_schwer"] and (mz.get("anstieg") or 0) >= 100 and not spaet):
@@ -1129,10 +1135,27 @@ def titel(e: dict[str, Any], tz: ZoneInfo, k: dict[str, Any]) -> str:
     return " · ".join(teile)
 
 
+def ok_grund(e: dict[str, Any], k: dict[str, Any]) -> str:
+    """Warum eine Phase ohne besondere Ursache nicht „gut“ ist – in einem Satz."""
+    kz = e.get("kennzahlen") or {}
+    mz = e.get("mahlzeit") or {}
+    if (kz.get("min_unter") or 0) > 0:
+        return f"Kurz unter {k['unter']} (tiefster Wert {kz.get('min')})."
+    if mz.get("spitze") is not None and mz["spitze"] > k["ober"]:
+        return f"Spitze {mz['spitze']} – über {k['ober']}."
+    if mz.get("zurueck_min") is not None and mz["zurueck_min"] > 180:
+        return f"Erst nach {dauer(mz['zurueck_min'])} wieder unter {k['zurueck']}."
+    if (kz.get("max") or 0) > k["ober_schwer"]:
+        return f"Kurz über {k['ober_schwer']} (bis {kz.get('max')})."
+    if kz.get("im_ziel") is not None and kz["im_ziel"] < 85:
+        return f"{z(kz['im_ziel'], 0)} % im Zielbereich."
+    return "Im Rahmen."
+
+
 def kurztext(e: dict[str, Any], tz: ZoneInfo, k: dict[str, Any]) -> str:
     haupt = next((u for u in e["ursachen"] if u["code"] != "gut"), None)
     if haupt is None:
-        return e["ursachen"][0]["text"] if e["ursachen"] else e["bewertung"].capitalize()
+        return e["ursachen"][0]["text"] if e["ursachen"] else ok_grund(e, k)
     tipp = e["tipps"][0] if e["tipps"] else ""
     return (haupt["text"] + (" " + tipp if tipp else "")).strip()
 
@@ -1193,6 +1216,8 @@ def markdown(e: dict[str, Any], tz: ZoneInfo, k: dict[str, Any]) -> str:
         zeilen += [f"- {u['text']}" for u in gruende]
     elif e["ursachen"]:
         zeilen.append("\n" + e["ursachen"][0]["text"])
+    else:
+        zeilen.append("\n" + ok_grund(e, k))
     if e.get("hinweise"):
         zeilen.append("\n**Hinweis:**")
         zeilen += [f"- {t}" for t in e["hinweise"]]
