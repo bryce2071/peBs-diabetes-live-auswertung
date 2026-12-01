@@ -1,0 +1,82 @@
+"""peBs Diabetes-Live-Auswertung – wertet die DBLG1-Daten aus peBs YourLoops laufend aus.
+
+Holt alle 5 Minuten (und nach jedem neuen YourLoops-Abruf) die Einträge über den Dienst ``yourloops.daten``,
+erkennt Schlaf über ein Signal (z. B. Ladezustand des Handys) und bewertet jede Phase des Tages: Morgen,
+Mahlzeiten mit der Zeit danach, Zeiten dazwischen, Abend, Nacht mit dem Abend davor und morgens den Tagesbericht.
+Jede Auswertung enthält Kennzahlen, Bewertung, erkannte Ursachen und Tipps; sie wird gespeichert, in Sensoren
+angezeigt und auf Wunsch als Push gemeldet. Nur zur Auswertung – keine Medizinprodukt-Software.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+
+import voluptuous as vol
+
+from homeassistant.config_entries import ConfigEntry, ConfigEntryState
+from homeassistant.const import Platform
+from homeassistant.core import HomeAssistant, ServiceCall, ServiceResponse, SupportsResponse
+from homeassistant.exceptions import ServiceValidationError
+from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers.typing import ConfigType
+from homeassistant.util import dt as dt_util
+
+from . import speicher
+from .auswerter import Auswerter
+from .const import DOMAIN
+
+PLATFORMS = [Platform.SENSOR]
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
+
+type LiveConfigEntry = ConfigEntry[Auswerter]
+
+SCHEMA_AUSWERTEN = vol.Schema({vol.Optional("test_push", default=False): cv.boolean})
+SCHEMA_AUSWERTUNGEN = vol.Schema({vol.Optional("datum"): cv.date})
+
+
+def _auswerter(hass: HomeAssistant) -> Auswerter:
+    for eintrag in hass.config_entries.async_entries(DOMAIN):
+        if eintrag.state is ConfigEntryState.LOADED:
+            return eintrag.runtime_data
+    raise ServiceValidationError("Die Diabetes-Live-Auswertung ist nicht eingerichtet oder noch nicht geladen.")
+
+
+async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
+    async def _auswerten(call: ServiceCall) -> ServiceResponse:
+        a = _auswerter(hass)
+        erg = await a.async_lauf("von Hand")
+        if call.data.get("test_push"):
+            erg["test_push"] = await a.async_test_push()
+        return erg
+
+    async def _auswertungen(call: ServiceCall) -> ServiceResponse:
+        a = _auswerter(hass)
+        datum: dt.date = call.data.get("datum") or dt_util.now().date()
+        liste = await hass.async_add_executor_job(speicher.tag_lesen, a.ordner, datum.isoformat())
+        return {"datum": datum.isoformat(), "anzahl": len(liste), "auswertungen": liste}
+
+    hass.services.async_register(
+        DOMAIN, "auswerten", _auswerten, schema=SCHEMA_AUSWERTEN, supports_response=SupportsResponse.OPTIONAL
+    )
+    hass.services.async_register(
+        DOMAIN, "auswertungen", _auswertungen, schema=SCHEMA_AUSWERTUNGEN, supports_response=SupportsResponse.ONLY
+    )
+    return True
+
+
+async def async_setup_entry(hass: HomeAssistant, entry: LiveConfigEntry) -> bool:
+    auswerter = Auswerter(hass, entry)
+    entry.runtime_data = auswerter
+    entry.async_on_unload(auswerter.async_stop)
+    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    await auswerter.async_start()
+    entry.async_on_unload(entry.add_update_listener(_optionen_geaendert))
+    return True
+
+
+async def async_unload_entry(hass: HomeAssistant, entry: LiveConfigEntry) -> bool:
+    return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+
+
+async def _optionen_geaendert(hass: HomeAssistant, entry: LiveConfigEntry) -> None:
+    await hass.config_entries.async_reload(entry.entry_id)

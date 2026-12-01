@@ -1,0 +1,97 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "peBs Diabetes-Live-Auswertung",
+        "description": "Continuously analyses the data from peBs YourLoops (DBLG1): night, meals, times in between, evening and a daily report in the morning – with causes and tips. For analysis only, no therapy advice.",
+        "data": {
+          "benachrichtigen": "Push targets",
+          "push": "When to notify",
+          "dashboard": "Page on tap",
+          "schlaf_signal": "Sleep signal",
+          "aufstehen_werktags": "Wake-up on weekdays (fallback)",
+          "aufstehen_wochenende": "Wake-up on weekends (fallback)",
+          "schlafenszeit": "Bedtime (fallback)",
+          "spaetestens": "Morning report at the latest",
+          "gmi_sensor": "GMI sensor"
+        },
+        "data_description": {
+          "benachrichtigen": "Phones that receive a push notification (companion app, notify.mobile_app_…).",
+          "push": "Every analysis: morning report, every meal and the evening; times in between only when something stood out. Nothing is sent at night – it comes with the morning report.",
+          "dashboard": "Dashboard page opened when tapping the notification, e.g. /dashboard-diabetes-live/live.",
+          "schlaf_signal": "Used to detect sleep: phone charging state (charging = asleep), companion app sleep confidence or a switch. Empty = fixed times only.",
+          "aufstehen_werktags": "Only when the sleep signal provides nothing (phone not charged at night).",
+          "aufstehen_wochenende": "Only when the sleep signal provides nothing.",
+          "schlafenszeit": "Only when the sleep signal provides nothing.",
+          "spaetestens": "If the phone is still charging then, the morning report comes anyway.",
+          "gmi_sensor": "Estimated HbA1c from 14 days for the daily report (default: sensor.yourloops_gmi_14_tage)."
+        }
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "Already configured."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Options",
+        "description": "Continuously analyses the data from peBs YourLoops (DBLG1): night, meals, times in between, evening and a daily report in the morning – with causes and tips. For analysis only, no therapy advice.",
+        "data": {
+          "benachrichtigen": "Push targets",
+          "push": "When to notify",
+          "dashboard": "Page on tap",
+          "schlaf_signal": "Sleep signal",
+          "aufstehen_werktags": "Wake-up on weekdays (fallback)",
+          "aufstehen_wochenende": "Wake-up on weekends (fallback)",
+          "schlafenszeit": "Bedtime (fallback)",
+          "spaetestens": "Morning report at the latest",
+          "gmi_sensor": "GMI sensor"
+        },
+        "data_description": {
+          "benachrichtigen": "Phones that receive a push notification (companion app, notify.mobile_app_…).",
+          "push": "Every analysis: morning report, every meal and the evening; times in between only when something stood out. Nothing is sent at night – it comes with the morning report.",
+          "dashboard": "Dashboard page opened when tapping the notification, e.g. /dashboard-diabetes-live/live.",
+          "schlaf_signal": "Used to detect sleep: phone charging state (charging = asleep), companion app sleep confidence or a switch. Empty = fixed times only.",
+          "aufstehen_werktags": "Only when the sleep signal provides nothing (phone not charged at night).",
+          "aufstehen_wochenende": "Only when the sleep signal provides nothing.",
+          "schlafenszeit": "Only when the sleep signal provides nothing.",
+          "spaetestens": "If the phone is still charging then, the morning report comes anyway.",
+          "gmi_sensor": "Estimated HbA1c from 14 days for the daily report (default: sensor.yourloops_gmi_14_tage)."
+        }
+      }
+    }
+  },
+  "selector": {
+    "push": {
+      "options": {
+        "alle": "Every analysis",
+        "auffaellig": "Only when notable (morning report always)",
+        "morgen": "Morning report only",
+        "aus": "Never"
+      }
+    }
+  },
+  "services": {
+    "auswerten": {
+      "name": "Analyse now",
+      "description": "Analyses immediately (otherwise every 5 minutes and after each YourLoops fetch).",
+      "fields": {
+        "test_push": {
+          "name": "Test push",
+          "description": "Send the latest analysis again as a push."
+        }
+      }
+    },
+    "auswertungen": {
+      "name": "Analyses of a day",
+      "description": "Returns all stored analyses of a day as a response.",
+      "fields": {
+        "datum": {
+          "name": "Date",
+          "description": "Default: today."
+        }
+      }
+    }
+  }
+}

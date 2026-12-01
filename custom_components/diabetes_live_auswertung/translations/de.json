@@ -1,0 +1,97 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "peBs Diabetes-Live-Auswertung",
+        "description": "Wertet die Daten aus peBs YourLoops (DBLG1) laufend aus: Nacht, Mahlzeiten, Zeiten dazwischen, Abend und morgens den Tagesbericht – mit Ursachen und Tipps. Nur zur Auswertung, keine Therapieempfehlung.",
+        "data": {
+          "benachrichtigen": "Push-Ziele",
+          "push": "Wann melden",
+          "dashboard": "Seite beim Antippen",
+          "schlaf_signal": "Schlaf-Signal",
+          "aufstehen_werktags": "Aufstehen werktags (Ersatz)",
+          "aufstehen_wochenende": "Aufstehen am Wochenende (Ersatz)",
+          "schlafenszeit": "Schlafenszeit (Ersatz)",
+          "spaetestens": "Morgenbericht spätestens",
+          "gmi_sensor": "GMI-Sensor"
+        },
+        "data_description": {
+          "benachrichtigen": "Handys, die eine Push-Nachricht bekommen (Companion-App, notify.mobile_app_…).",
+          "push": "Jede Auswertung: Morgenbericht, jede Mahlzeit und der Abend; Zeiten dazwischen nur, wenn etwas auffällig war. Nachts wird nichts geschickt – das kommt mit dem Morgenbericht.",
+          "dashboard": "Dashboard-Seite, die beim Antippen der Push-Nachricht aufgeht, z. B. /dashboard-diabetes-live/live.",
+          "schlaf_signal": "Daran wird erkannt, wann du schläfst: Ladezustand des Handys (lädt = schläft), Schlaf-Konfidenz der Companion-App oder ein Schalter. Leer = nur feste Zeiten.",
+          "aufstehen_werktags": "Nur wenn das Schlaf-Signal nichts liefert (Handy nachts nicht geladen).",
+          "aufstehen_wochenende": "Nur wenn das Schlaf-Signal nichts liefert.",
+          "schlafenszeit": "Nur wenn das Schlaf-Signal nichts liefert.",
+          "spaetestens": "Lädt das Handy dann noch, kommt der Morgenbericht trotzdem.",
+          "gmi_sensor": "Geschätzter HbA1c aus 14 Tagen für den Tagesbericht (Standard: sensor.yourloops_gmi_14_tage)."
+        }
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "Die Diabetes-Live-Auswertung ist schon eingerichtet."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Optionen",
+        "description": "Wertet die Daten aus peBs YourLoops (DBLG1) laufend aus: Nacht, Mahlzeiten, Zeiten dazwischen, Abend und morgens den Tagesbericht – mit Ursachen und Tipps. Nur zur Auswertung, keine Therapieempfehlung.",
+        "data": {
+          "benachrichtigen": "Push-Ziele",
+          "push": "Wann melden",
+          "dashboard": "Seite beim Antippen",
+          "schlaf_signal": "Schlaf-Signal",
+          "aufstehen_werktags": "Aufstehen werktags (Ersatz)",
+          "aufstehen_wochenende": "Aufstehen am Wochenende (Ersatz)",
+          "schlafenszeit": "Schlafenszeit (Ersatz)",
+          "spaetestens": "Morgenbericht spätestens",
+          "gmi_sensor": "GMI-Sensor"
+        },
+        "data_description": {
+          "benachrichtigen": "Handys, die eine Push-Nachricht bekommen (Companion-App, notify.mobile_app_…).",
+          "push": "Jede Auswertung: Morgenbericht, jede Mahlzeit und der Abend; Zeiten dazwischen nur, wenn etwas auffällig war. Nachts wird nichts geschickt – das kommt mit dem Morgenbericht.",
+          "dashboard": "Dashboard-Seite, die beim Antippen der Push-Nachricht aufgeht, z. B. /dashboard-diabetes-live/live.",
+          "schlaf_signal": "Daran wird erkannt, wann du schläfst: Ladezustand des Handys (lädt = schläft), Schlaf-Konfidenz der Companion-App oder ein Schalter. Leer = nur feste Zeiten.",
+          "aufstehen_werktags": "Nur wenn das Schlaf-Signal nichts liefert (Handy nachts nicht geladen).",
+          "aufstehen_wochenende": "Nur wenn das Schlaf-Signal nichts liefert.",
+          "schlafenszeit": "Nur wenn das Schlaf-Signal nichts liefert.",
+          "spaetestens": "Lädt das Handy dann noch, kommt der Morgenbericht trotzdem.",
+          "gmi_sensor": "Geschätzter HbA1c aus 14 Tagen für den Tagesbericht (Standard: sensor.yourloops_gmi_14_tage)."
+        }
+      }
+    }
+  },
+  "selector": {
+    "push": {
+      "options": {
+        "alle": "Jede Auswertung",
+        "auffaellig": "Nur wenn auffällig (Morgenbericht immer)",
+        "morgen": "Nur Morgenbericht",
+        "aus": "Nie"
+      }
+    }
+  },
+  "services": {
+    "auswerten": {
+      "name": "Jetzt auswerten",
+      "description": "Wertet sofort aus (sonst alle 5 Minuten und nach jedem YourLoops-Abruf).",
+      "fields": {
+        "test_push": {
+          "name": "Test-Push",
+          "description": "Die letzte Auswertung noch einmal als Push schicken."
+        }
+      }
+    },
+    "auswertungen": {
+      "name": "Auswertungen eines Tages",
+      "description": "Gibt alle gespeicherten Auswertungen eines Tages als Antwort zurück.",
+      "fields": {
+        "datum": {
+          "name": "Datum",
+          "description": "Standard: heute."
+        }
+      }
+    }
+  }
+}

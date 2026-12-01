@@ -1,0 +1,13 @@
+auswerten:
+  fields:
+    test_push:
+      default: false
+      selector:
+        boolean:
+
+auswertungen:
+  fields:
+    datum:
+      example: "2026-12-01"
+      selector:
+        date:
