@@ -30,7 +30,9 @@ CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 type LiveConfigEntry = ConfigEntry[Auswerter]
 
-SCHEMA_AUSWERTEN = vol.Schema({vol.Optional("test_push", default=False): cv.boolean})
+SCHEMA_AUSWERTEN = vol.Schema(
+    {vol.Optional("test_push", default=False): cv.boolean, vol.Optional("neu_berechnen", default=False): cv.boolean}
+)
 SCHEMA_AUSWERTUNGEN = vol.Schema({vol.Optional("datum"): cv.date})
 
 
@@ -44,7 +46,7 @@ def _auswerter(hass: HomeAssistant) -> Auswerter:
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     async def _auswerten(call: ServiceCall) -> ServiceResponse:
         a = _auswerter(hass)
-        erg = await a.async_lauf("von Hand")
+        erg = await a.async_lauf("von Hand", neu_berechnen=bool(call.data.get("neu_berechnen")))
         if call.data.get("test_push"):
             erg["test_push"] = await a.async_test_push()
         return erg

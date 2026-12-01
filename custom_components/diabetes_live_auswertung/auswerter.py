@@ -133,16 +133,29 @@ class Auswerter:
 
     # ------------------------------------------------------------------ Lauf
 
-    async def async_lauf(self, grund: str = "Takt") -> dict[str, Any]:
+    async def async_lauf(self, grund: str = "Takt", neu_berechnen: bool = False) -> dict[str, Any]:
         async with self._sperre:
             try:
-                return await self._lauf(grund)
+                if neu_berechnen:
+                    await self._vergessen()
+                return await self._lauf(grund, still=neu_berechnen)
             except Exception as err:  # noqa: BLE001 – Auswertung darf Home Assistant nicht stören
                 _LOGGER.exception("Diabetes-Live-Auswertung: Lauf fehlgeschlagen")
                 self._status("fehler", fehler=f"{type(err).__name__}: {err}")
                 return {"ergebnis": "fehler", "text": str(err)}
 
-    async def _lauf(self, grund: str) -> dict[str, Any]:
+    async def _vergessen(self) -> None:
+        """Auswertungen von gestern und heute verwerfen, damit sie mit der aktuellen Logik neu entstehen."""
+        heute = dt_util.now().date()
+        tage = {(heute - dt.timedelta(days=1)).isoformat(), heute.isoformat()}
+        for datum in tage:
+            await self.hass.async_add_executor_job(speicher.tag_leeren, self.ordner, datum)
+        z = self.zustand
+        z["gemeldet"] = {k: v for k, v in (z.get("gemeldet") or {}).items() if v not in tage}
+        z["historie"] = [h for h in z.get("historie") or [] if h.get("datum") not in tage]
+        z["tage"] = [t for t in z.get("tage") or [] if t.get("datum") not in tage]
+
+    async def _lauf(self, grund: str, still: bool = False) -> dict[str, Any]:
         if not self.hass.services.has_service(YOURLOOPS, "daten"):
             self._status("wartet", fehler="peBs YourLoops (ab Version 3.1.0) fehlt oder ist noch nicht geladen")
             return {"ergebnis": "wartet"}
@@ -190,7 +203,7 @@ class Auswerter:
         self.schlaf = erg["schlaf"]
         neu = erg["neu"]
         if neu:
-            await self._neu_verarbeiten(neu, jetzt)
+            await self._neu_verarbeiten(neu, jetzt, still)
         self._status(
             "ok",
             fehler=None,
@@ -243,7 +256,7 @@ class Auswerter:
 
     # ------------------------------------------------------------------ Neue Auswertungen
 
-    async def _neu_verarbeiten(self, neu: list[dict[str, Any]], jetzt: dt.datetime) -> None:
+    async def _neu_verarbeiten(self, neu: list[dict[str, Any]], jetzt: dt.datetime, still: bool = False) -> None:
         erstellt = dt_util.as_local(jetzt).isoformat(timespec="seconds")
         je_tag: dict[str, list[dict[str, Any]]] = {}
         for e in neu:
@@ -267,7 +280,8 @@ class Auswerter:
         z["historie"] = [h for h in historie if str(h.get("datum")) >= grenze]
         z["tage"] = [t for t in z.get("tage") or [] if str(t.get("datum")) >= grenze][-HISTORIE_TAGE:]
         z["gmi"] = {k: v for k, v in (z.get("gmi") or {}).items() if k >= grenze}
-        await self._melden(neu, jetzt)
+        if not still:
+            await self._melden(neu, jetzt)
         await self.hass.async_add_executor_job(speicher.schreiben, self.ordner, "zustand.json", z)
         for e in neu:
             self.hass.bus.async_fire(

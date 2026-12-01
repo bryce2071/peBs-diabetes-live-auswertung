@@ -85,7 +85,7 @@ Große Attribute werden nicht in die Datenbank geschrieben. Jede neue Auswertung
 
 | Dienst | Wozu |
 |---|---|
-| `diabetes_live_auswertung.auswerten` | Jetzt auswerten; `test_push: true` schickt die letzte Auswertung noch einmal als Push. |
+| `diabetes_live_auswertung.auswerten` | Jetzt auswerten; `test_push: true` schickt die letzte Auswertung noch einmal als Push, `neu_berechnen: true` berechnet gestern und heute mit der aktuellen Logik neu (ohne Push). |
 | `diabetes_live_auswertung.auswertungen` | Alle gespeicherten Auswertungen eines Tages als Antwort (`datum`, Standard heute). |
 
 ## Daten

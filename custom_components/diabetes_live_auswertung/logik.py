@@ -673,6 +673,7 @@ TIPPS: dict[str, str] = {
     "nicht_eingegeben": "Auch Snacks und kleine Mahlzeiten eingeben. Ohne Eingabe kann der Loop erst nachträglich korrigieren.",
     "bolus_reduziert": "Den Mahlzeitenbolus des DBLG1 übernehmen. Ist danach Bewegung geplant, lieber Sport ankündigen.",
     "starker_anstieg": "KH-Menge prüfen (eher mehr als gedacht?) und fett- oder eiweißreiche Mahlzeiten als „fettreich“ eingeben.",
+    "hoch_gestartet": "Ist der Wert vor dem Essen schon hoch, die Mahlzeit eingeben und mit dem Essen etwas warten (Spritz-Ess-Abstand) – den passenden Abstand mit dem Team klären.",
     "korrektur_hypo": "Der Unterzucker folgte auf die Korrektur eines Hochs – am meisten hilft, das Hoch zu vermeiden. Fordert das DBLG1 KH an, sie gleich nehmen.",
     "hypo_nach_mahlzeit": "KH-Angabe prüfen (weniger gegessen als eingegeben?) und Bewegung nach dem Essen als Sport ankündigen.",
     "hand_bolus": "Manuelle Korrekturen möglichst vermeiden – sie kommen zum automatischen Insulin dazu.",
@@ -776,7 +777,7 @@ def _hoch_ursachen(
         korr = _korrekturen(d, a, b)
         erg.append(_ursache("lange_hoch", f"{dauer(kz['hoch_250_min'])} am Stück über 250 trotz {z(korr)} E Korrektur.", 3))
     if nicht_mahlzeit:
-        for m in nicht_eingegebene_mahlzeiten(d, a, b, eingegebene_mahlzeiten(d, a - dt.timedelta(hours=1), b), k):
+        for m in nicht_eingegebene_mahlzeiten(d, a, b, eingegebene_mahlzeiten(d, a - dt.timedelta(hours=1), b + 60 * MIN), k):
             danach = d.kurve.zwischen(m["anstieg"], m["anstieg"] + dt.timedelta(hours=3))
             if danach:
                 spitze = max(danach, key=lambda p: p[1])
@@ -855,7 +856,17 @@ def auswerten_phase(
                 note = 1
         if m["eingegeben"]:
             g0, trend = mz.get("start"), mz.get("trend")
-            if (trend is not None and trend >= 1.5) or (g0 is not None and g0 > k["ober"] and trend is not None and trend > 0.5):
+            vorher = d.kurve.zwischen(a - 45 * MIN, a + MIN)
+            tief = min(vorher, key=lambda p_: p_[1]) if vorher else None
+            schon_seit = None
+            if tief and g0 is not None and g0 - tief[1] >= 25 and (a - tief[0]) >= 10 * MIN:
+                if (g0 - tief[1]) / max(1.0, (a - tief[0]).total_seconds() / 60) >= 0.8:
+                    schon_seit = tief[0]
+            if schon_seit is not None:
+                ursachen.append(_ursache("spaet_eingegeben", f"Der Wert stieg schon ab {uhr(schon_seit, tz)} von {tief[1]} auf {g0} – "
+                                                             f"die Mahlzeit wurde erst {dauer((a - schon_seit).total_seconds() / 60)} "
+                                                             "später eingegeben.", 3 if (spitze or 0) > k["ober"] else 1))
+            elif (trend is not None and trend >= 1.5) or (g0 is not None and g0 > k["ober"] and trend is not None and trend > 0.5):
                 teile = []
                 if g0 is not None:
                     teile.append(f"Wert {g0}")
@@ -867,7 +878,11 @@ def auswerten_phase(
                 ab, empf = m["reduziert"]
                 ursachen.append(_ursache("bolus_reduziert", f"Mahlzeitenbolus von Hand gekürzt: {z(ab)} statt {z(empf)} E.",
                                          3 if (spitze or 0) > k["ober"] else 1))
-            if spitze is not None and spitze > k["ober_schwer"] and not any(u["code"] == "spaet_eingegeben" for u in ursachen):
+            spaet = any(u["code"] == "spaet_eingegeben" for u in ursachen)
+            if spitze is not None and spitze > k["ober"] and g0 is not None and g0 > k["ober"] and not spaet:
+                ursachen.append(_ursache("hoch_gestartet", f"Die Mahlzeit begann schon bei {g0} – von dort aus reichte ein "
+                                                           f"kleiner Anstieg bis {spitze}.", 2))
+            elif (spitze is not None and spitze > k["ober_schwer"] and (mz.get("anstieg") or 0) >= 100 and not spaet):
                 text = (f"Trotz rechtzeitiger Eingabe stieg der Wert um {mz.get('anstieg', '?')} auf {spitze} – "
                         f"mehr, als zu {z(m['kh'], 0)} g KH passt.")
                 if m.get("fett"):
@@ -1300,7 +1315,8 @@ def _tag_markdown(e: dict[str, Any], tz: ZoneInfo, k: dict[str, Any]) -> str:
     zeilen.append("")
     zeilen.append(f"Insulin {z(ins.get('gesamt'))} E (Basal {z(ins.get('basal'))}, Mahlzeiten {z(ins.get('bolus_mahlzeit'))}, "
                   f"Korrekturen {z(ins.get('bolus_auto') + ins.get('bolus_hand'))}) · {e['mahlzeiten']} Mahlzeiten mit "
-                  f"{z(e['kh'], 0)} g KH · Hypo-KH {e['hypo_kh_anzahl']}× ({z(e['hypo_kh'], 0)} g)")
+                  f"{z(e['kh'], 0)} g KH · " + (f"Hypo-KH {e['hypo_kh_anzahl']}× ({z(e['hypo_kh'], 0)} g)" if e["hypo_kh_anzahl"]
+                                                 else "keine Hypo-KH"))
     if e.get("gmi") is not None:
         text = f"\n**GMI (geschätzter HbA1c aus 14 Tagen): {z1(e['gmi'])} %**"
         if e.get("gmi_vorher") is not None:

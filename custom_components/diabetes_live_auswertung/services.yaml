@@ -4,6 +4,10 @@ auswerten:
       default: false
       selector:
         boolean:
+    neu_berechnen:
+      default: false
+      selector:
+        boolean:
 
 auswertungen:
   fields:

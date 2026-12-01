@@ -80,6 +80,10 @@
         "test_push": {
           "name": "Test push",
           "description": "Send the latest analysis again as a push."
+        },
+        "neu_berechnen": {
+          "name": "Recalculate",
+          "description": "Discard yesterday's and today's analyses and recalculate them with the current logic (no push)."
         }
       }
     },

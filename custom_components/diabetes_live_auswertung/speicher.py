@@ -46,6 +46,13 @@ def tag_ergaenzen(ordner: str, datum: str, neu: list[dict[str, Any]]) -> list[di
     return liste
 
 
+def tag_leeren(ordner: str, datum: str) -> None:
+    try:
+        os.remove(os.path.join(ordner, "auswertungen", datum + ".json"))
+    except FileNotFoundError:
+        pass
+
+
 def tage_auflisten(ordner: str) -> list[str]:
     try:
         return sorted(n[:-5] for n in os.listdir(os.path.join(ordner, "auswertungen")) if n.endswith(".json"))

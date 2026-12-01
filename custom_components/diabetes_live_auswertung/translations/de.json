@@ -80,6 +80,10 @@
         "test_push": {
           "name": "Test-Push",
           "description": "Die letzte Auswertung noch einmal als Push schicken."
+        },
+        "neu_berechnen": {
+          "name": "Neu berechnen",
+          "description": "Auswertungen von gestern und heute verwerfen und mit der aktuellen Logik neu berechnen (ohne Push)."
         }
       }
     },
