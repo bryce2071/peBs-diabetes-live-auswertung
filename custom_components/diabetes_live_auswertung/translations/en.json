@@ -96,6 +96,16 @@
           "description": "Default: today."
         }
       }
+    },
+    "tagesberichte": {
+      "name": "Daily reports",
+      "description": "Returns the stored daily reports as a response, newest first.",
+      "fields": {
+        "tage": {
+          "name": "Count",
+          "description": "At most this many daily reports (empty: all)."
+        }
+      }
     }
   }
 }

@@ -25,7 +25,7 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.typing import ConfigType
 from homeassistant.util import dt as dt_util
 
-from . import speicher
+from . import logik, speicher
 from .auswerter import Auswerter
 from .const import DOMAIN, KARTE_DATEI, KARTE_URL, STATIC_URL
 
@@ -38,6 +38,7 @@ SCHEMA_AUSWERTEN = vol.Schema(
     {vol.Optional("test_push", default=False): cv.boolean, vol.Optional("neu_berechnen", default=False): cv.boolean}
 )
 SCHEMA_AUSWERTUNGEN = vol.Schema({vol.Optional("datum"): cv.date})
+SCHEMA_TAGESBERICHTE = vol.Schema({vol.Optional("tage"): vol.All(vol.Coerce(int), vol.Range(min=1, max=3660))})
 
 
 def _auswerter(hass: HomeAssistant) -> Auswerter:
@@ -61,8 +62,15 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         liste = await hass.async_add_executor_job(speicher.tag_lesen, a.ordner, datum.isoformat())
         return {"datum": datum.isoformat(), "anzahl": len(liste), "auswertungen": liste}
 
+    async def _tagesberichte(call: ServiceCall) -> ServiceResponse:
+        liste = await _auswerter(hass).async_tagesberichte(call.data.get("tage"))
+        return {"anzahl": len(liste), "tagesberichte": [logik.anzeige(e, mit_markdown=False) for e in liste]}
+
     hass.services.async_register(
         DOMAIN, "auswerten", _auswerten, schema=SCHEMA_AUSWERTEN, supports_response=SupportsResponse.OPTIONAL
+    )
+    hass.services.async_register(
+        DOMAIN, "tagesberichte", _tagesberichte, schema=SCHEMA_TAGESBERICHTE, supports_response=SupportsResponse.ONLY
     )
     hass.services.async_register(
         DOMAIN, "auswertungen", _auswertungen, schema=SCHEMA_AUSWERTUNGEN, supports_response=SupportsResponse.ONLY

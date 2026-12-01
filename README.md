@@ -108,11 +108,25 @@ offen_nur_ohne: sensor.diabetes_live_heute
 type: custom:diabetes-live-liste
 entity: sensor.diabetes_live_verlauf
 nach_tagen: true
+
+# Alle gespeicherten Tagesberichte: die letzten 7 Tage einzeln, ältere je Monat zum Aufklappen
+type: custom:diabetes-live-liste
+quelle: tagesberichte
+nach_monaten: true
 ```
+
+Mit `quelle: tagesberichte` holt die Karte die Tagesberichte über den Dienst `diabetes_live_auswertung.tagesberichte`
+aus dem Speicher – erst beim Anzeigen und wieder, sobald ein neuer Tagesbericht da ist. Jeder Tag zeigt Datum,
+Bewertung und die wichtigsten Zahlen; antippen öffnet den ganzen Bericht. Monate zeigen die Zahl der Tage und den
+Schnitt der Zeit im Ziel.
 
 | Option | Standard | Bedeutung |
 |---|---|---|
-| `entity` | – | Sensor der Integration |
+| `entity` | – | Sensor der Integration (nicht bei `quelle: tagesberichte`) |
+| `quelle` | `sensor` | `sensor` oder `tagesberichte` (alle gespeicherten Tagesberichte) |
+| `tage` | alle | nur bei `tagesberichte`: höchstens so viele Tage |
+| `nach_monaten` | `false` | nur bei `tagesberichte`: ältere Tage je Monat zum Aufklappen |
+| `oben` | `7` | nur bei `nach_monaten`: so viele neueste Tage stehen einzeln oben |
 | `attribut` | `auswertungen` | Liste oder einzelne Auswertung (`nacht`, `tag` am Morgenbericht) |
 | `kopf` | – | Zeile über der Liste; `{name}` wird durch das Attribut `name` der Entität ersetzt |
 | `nach_tagen` | `false` | nach Tagen gruppieren |
@@ -126,11 +140,12 @@ nach_tagen: true
 |---|---|
 | `diabetes_live_auswertung.auswerten` | Jetzt auswerten; `test_push: true` schickt die letzte Auswertung noch einmal als Push, `neu_berechnen: true` berechnet gestern und heute mit der aktuellen Logik neu (ohne Push). |
 | `diabetes_live_auswertung.auswertungen` | Alle gespeicherten Auswertungen eines Tages als Antwort (`datum`, Standard heute). |
+| `diabetes_live_auswertung.tagesberichte` | Die gespeicherten Tagesberichte als Antwort, neueste zuerst (`tage`: höchstens so viele, sonst alle). |
 
 ## Daten
 
 Alles bleibt in Home Assistant: `<config>/diabetes_live_auswertung/auswertungen/JJJJ-MM-TT.json` (alle Auswertungen
-eines Tages, vollständig) und `zustand.json` (gemeldete Auswertungen, kurze Historie für wiederkehrende Muster,
+eines Tages, vollständig; sie werden nicht gelöscht, die Tagesberichte bleiben also abrufbar) und `zustand.json` (gemeldete Auswertungen, kurze Historie für wiederkehrende Muster,
 GMI je Tag). Die Integration spricht mit niemandem außerhalb von Home Assistant.
 
 ## Lizenz

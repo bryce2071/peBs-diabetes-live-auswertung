@@ -1,10 +1,11 @@
 /*
  * peBs Diabetes-Live-Auswertung – Karte „diabetes-live-liste“
  *
- * Zeigt die Auswertungen aus den Sensoren der Integration als aufklappbare Liste: der Pfeil in der
- * Akzentfarbe, etwas mehr Abstand zwischen den Einträgen, der Inhalt mit dem Markdown von Home Assistant.
- * Aufgeklappte Einträge bleiben offen, auch wenn neue Auswertungen dazukommen.
+ * Zeigt die Auswertungen der Integration als aufklappbare Liste: der Pfeil in der Akzentfarbe, etwas mehr
+ * Abstand zwischen den Einträgen, der Inhalt mit dem Markdown von Home Assistant. Aufgeklappte Einträge bleiben
+ * offen, auch wenn neue Auswertungen dazukommen.
  *
+ * Auswertungen aus einem Sensor der Integration:
  *   type: custom:diabetes-live-liste
  *   entity: sensor.diabetes_live_verlauf     # Pflicht
  *   attribut: auswertungen                   # Liste oder einzelne Auswertung (z. B. nacht am Morgenbericht)
@@ -14,49 +15,87 @@
  *   offen_nur_ohne: sensor.diabetes_live_heute     # neueste nur offen, solange diese Entität nichts hat
  *   leer: "Noch keine Auswertungen gespeichert."
  *
+ * Alle gespeicherten Tagesberichte (Liste der Tage):
+ *   type: custom:diabetes-live-liste
+ *   quelle: tagesberichte
+ *   tage: 366                                # optional: höchstens so viele (ohne Angabe: alle)
+ *   nach_monaten: true                       # die ersten `oben` Tage einzeln, ältere je Monat zum Aufklappen
+ *   oben: 7
+ *
  * Wird von der Integration automatisch geladen.
  */
 
 (() => {
-  const VERSION = "1.2.0";
+  const VERSION = "1.3.0";
   const TYP = "diabetes-live-liste";
+  const DOMAIN = "diabetes_live_auswertung";
+  const MORGENBERICHT = "sensor.diabetes_live_morgenbericht"; // ändert sich, sobald ein neuer Tagesbericht da ist
   const WOCHENTAGE = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
+  const MONATE = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober",
+    "November", "Dezember"];
 
   const esc = (s) =>
     String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
   const gueltig = (d) => d instanceof Date && !Number.isNaN(d.getTime());
+  const zwei = (n) => String(n).padStart(2, "0");
+
+  const formate = new Map();
+  const format = (art, tz) => {
+    const k = `${art}|${tz || ""}`;
+    if (!formate.has(k)) {
+      const opt = {
+        tag: ["en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }],
+        zeit: ["de-DE", { timeZone: tz, hour: "2-digit", minute: "2-digit" }],
+        datum: ["de-DE", { timeZone: tz, day: "2-digit", month: "2-digit", year: "numeric" }],
+      }[art];
+      formate.set(k, new Intl.DateTimeFormat(opt[0], opt[1]));
+    }
+    return formate.get(k);
+  };
 
   /** YYYY-MM-DD in der Zeitzone tz */
-  const isoTag = (datum, tz) =>
-    new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(datum);
+  const isoTag = (datum, tz) => format("tag", tz).format(datum);
 
   const tagVerschieben = (iso, tage) => {
     const [j, m, t] = iso.split("-").map(Number);
     return new Date(Date.UTC(j, m - 1, t + tage, 12)).toISOString().slice(0, 10);
   };
 
+  const teile = (iso) => String(iso).split("-").map(Number);
+  const ddmmyyyy = (iso) => {
+    const [j, m, t] = teile(iso);
+    return j && m && t ? `${zwei(t)}.${zwei(m)}.${j}` : String(iso);
+  };
+  const wochentag = (iso) => {
+    const [j, m, t] = teile(iso);
+    return j && m && t ? WOCHENTAGE[new Date(Date.UTC(j, m - 1, t, 12)).getUTCDay()] : "";
+  };
+
   /** „Heute, 01.12.2026“, „Gestern, …“ oder „Sonntag, 29.11.2026“ */
   const tagUeberschrift = (iso, heute) => {
-    const [j, m, t] = String(iso).split("-").map(Number);
-    if (!j || !m || !t) return String(iso);
-    const datum = `${String(t).padStart(2, "0")}.${String(m).padStart(2, "0")}.${j}`;
-    if (iso === heute) return `Heute, ${datum}`;
-    if (iso === tagVerschieben(heute, -1)) return `Gestern, ${datum}`;
-    return `${WOCHENTAGE[new Date(Date.UTC(j, m - 1, t, 12)).getUTCDay()]}, ${datum}`;
+    if (!wochentag(iso)) return String(iso);
+    if (iso === heute) return `Heute, ${ddmmyyyy(iso)}`;
+    if (iso === tagVerschieben(heute, -1)) return `Gestern, ${ddmmyyyy(iso)}`;
+    return `${wochentag(iso)}, ${ddmmyyyy(iso)}`;
+  };
+
+  const monatName = (ym) => {
+    const [j, m] = teile(ym);
+    return j && m >= 1 && m <= 12 ? `${MONATE[m - 1]} ${j}` : String(ym);
   };
 
   const zeit = (iso, tz) => {
     const d = new Date(iso || "");
-    return gueltig(d) ? new Intl.DateTimeFormat("de-DE", { timeZone: tz, hour: "2-digit", minute: "2-digit" }).format(d) : "";
+    return gueltig(d) ? format("zeit", tz).format(d) : "";
   };
 
   const datumText = (iso, tz) => {
     const d = new Date(iso || "");
-    return gueltig(d)
-      ? new Intl.DateTimeFormat("de-DE", { timeZone: tz, day: "2-digit", month: "2-digit", year: "numeric" }).format(d)
-      : "";
+    return gueltig(d) ? format("datum", tz).format(d) : "";
   };
+
+  const tagVon = (e) => e.datum || String(e.beginn || "").slice(0, 10);
 
   /** Zeile zum Antippen: „Mittagessen · 13:09–13:54 · ok“ oder „Tagesbericht 30.11.2026 · gut“ */
   const titel = (e, tz) => {
@@ -68,8 +107,17 @@
     return `${e.name || "Auswertung"}${zeitraum}${bewertung}`;
   };
 
+  /** In der Liste der Tage: „Montag, 30.11.2026 · gut“ */
+  const tagTitel = (e) => {
+    const iso = tagVon(e);
+    const wt = wochentag(iso);
+    return `${wt ? `${wt}, ` : ""}${ddmmyyyy(iso)}${e.bewertung ? ` · ${e.bewertung}` : ""}`;
+  };
+
+  /** Zweite Zeile: „73 % im Ziel · 0 % unter 70 · Ø 146 · 5 von 5 Zielen“ */
+  const tagUnter = (e) => String(e.titel || "").replace(/^\s*\d{1,2}\.\d{1,2}\.?\s*:\s*/, "");
+
   const schluessel = (e) => `${e.art || "?"}|${e.beginn || e.titel || ""}`;
-  const tagVon = (e) => e.datum || String(e.beginn || "").slice(0, 10);
 
   /** Gruppen in Anzeigereihenfolge: neueste zuerst; je Tag Tagesbericht oben, Nacht unten */
   const ordnen = (liste, nachTagen) => {
@@ -81,6 +129,27 @@
       tag,
       eintraege: liste.filter((e) => tagVon(e) === tag).sort((a, b) => rang(a) - rang(b) || nachBeginn(a, b)),
     }));
+  };
+
+  /** Liste der Tage: die neuesten ``oben`` einzeln, ältere je Monat */
+  const monatsGruppen = (liste, oben) => {
+    const sortiert = [...liste].sort((a, b) => tagVon(b).localeCompare(tagVon(a)));
+    const monate = [];
+    for (const e of sortiert.slice(oben)) {
+      const ym = tagVon(e).slice(0, 7);
+      if (!monate.length || monate[monate.length - 1].monat !== ym) monate.push({ monat: ym, eintraege: [] });
+      monate[monate.length - 1].eintraege.push(e);
+    }
+    return { einzeln: sortiert.slice(0, oben), monate };
+  };
+
+  /** „23 Tage · Ø 74 % im Ziel“ */
+  const monatUnter = (g) => {
+    const n = g.eintraege.length;
+    const werte = g.eintraege.map((e) => Number(e.im_ziel)).filter((x) => Number.isFinite(x));
+    const text = [`${n} ${n === 1 ? "Tag" : "Tage"}`];
+    if (werte.length) text.push(`Ø ${Math.round(werte.reduce((s, x) => s + x, 0) / werte.length)} % im Ziel`);
+    return text.join(" · ");
   };
 
   // Das Markdown von Home Assistant (ha-markdown) wird mit der Markdown-Karte geladen.
@@ -111,6 +180,7 @@
     :host { display: block; }
     ha-card { padding: 12px 16px; font-size: var(--ha-font-size-m, 14px); color: var(--primary-text-color); }
     .kopf, .hinweis { color: var(--secondary-text-color); line-height: 20px; padding: 4px 0; }
+    .fehler { color: var(--error-color, #db4437); }
     .tag { font-weight: 600; line-height: 20px; margin: 20px 0 2px; }
     .tag.erste { margin-top: 6px; }
     summary {
@@ -128,14 +198,20 @@
     }
     details[open] > summary .pfeil { transform: rotate(90deg); }
     .symbol { --mdc-icon-size: 20px; flex: none; }
-    .titel { min-width: 0; }
+    .titel { min-width: 0; display: flex; flex-direction: column; }
+    .unter { font-weight: 400; font-size: 12px; line-height: 16px; color: var(--secondary-text-color); }
+    details.monat > summary { font-weight: 600; }
+    .monat-inhalt { padding: 0 0 6px 14px; }
     .inhalt { padding: 4px 0 18px; }
     .roh { white-space: pre-wrap; }
   `;
 
   if (typeof HTMLElement === "undefined" || typeof customElements === "undefined" || customElements.get(TYP)) {
     if (typeof globalThis !== "undefined") {
-      globalThis.diabetesLiveListe = { ordnen, titel, tagUeberschrift, tagVerschieben, isoTag, VERSION };
+      globalThis.diabetesLiveListe = {
+        ordnen, titel, tagUeberschrift, tagVerschieben, isoTag, monatsGruppen, monatUnter, monatName, tagTitel, tagUnter,
+        VERSION,
+      };
     }
     return;
   }
@@ -146,6 +222,7 @@
       this.attachShadow({ mode: "open" });
       this._gewaehlt = new Map(); // Schlüssel → offen, wie der Nutzer es zuletzt gewählt hat
       this._signatur = null;
+      this._vorher = null;
       this._eintraege = new Map();
     }
 
@@ -154,15 +231,22 @@
     }
 
     setConfig(config) {
-      if (!config || !config.entity) throw new Error("entity fehlt (z. B. sensor.diabetes_live_verlauf)");
-      this._cfg = { attribut: "auswertungen", offen: "neueste", nach_tagen: false, ...config };
+      const quelle = (config && config.quelle) || "sensor";
+      if (!["sensor", "tagesberichte"].includes(quelle)) throw new Error("quelle: sensor oder tagesberichte");
+      if (quelle === "sensor" && !(config && config.entity)) {
+        throw new Error("entity fehlt (z. B. sensor.diabetes_live_verlauf) – oder quelle: tagesberichte");
+      }
+      this._cfg = { attribut: "auswertungen", offen: "neueste", nach_tagen: false, nach_monaten: false, oben: 7, ...config, quelle };
       this._signatur = null;
-      if (this._hass) this._zeichnen();
+      this._vorher = null;
+      this._tb = undefined;
+      this._holStempel = undefined;
+      if (this._hass) this._aktualisieren();
     }
 
     set hass(hass) {
       this._hass = hass;
-      this._zeichnen();
+      this._aktualisieren();
     }
 
     get hass() {
@@ -177,12 +261,50 @@
       return { columns: 12, min_columns: 6 };
     }
 
+    _aktualisieren() {
+      if (!this._cfg) return;
+      if (this._cfg.quelle === "tagesberichte") this._holen();
+      this._zeichnen();
+    }
+
+    /** Tagesberichte beim Dienst der Integration abholen – erneut, sobald ein neuer Morgenbericht da ist. */
+    _holen() {
+      const st = this._hass.states[MORGENBERICHT];
+      const stempel = st ? st.last_updated : "-";
+      if (this._holtGerade || this._holStempel === stempel || Date.now() < (this._wiederAb || 0)) return;
+      this._holtGerade = true;
+      const daten = {};
+      const tage = Number(this._cfg.tage);
+      if (Number.isFinite(tage) && tage > 0) daten.tage = Math.round(tage);
+      this._hass
+        .callWS({ type: "call_service", domain: DOMAIN, service: "tagesberichte", service_data: daten, return_response: true })
+        .then((res) => {
+          this._tb = (res && res.response && res.response.tagesberichte) || [];
+          this._tbFehler = null;
+          this._holStempel = stempel;
+        })
+        .catch((err) => {
+          this._tbFehler = (err && (err.message || err.code)) || String(err);
+          this._wiederAb = Date.now() + 60000;
+          if (this._tb === undefined) this._tb = null;
+        })
+        .finally(() => {
+          this._holtGerade = false;
+          this._zeichnen();
+        });
+    }
+
     _liste() {
+      if (this._cfg.quelle === "tagesberichte") {
+        if (this._tb === undefined) return { laedt: true, liste: [], attr: {} };
+        if (this._tb === null) return { fehler: this._tbFehler || "unbekannt", liste: [], attr: {} };
+        return { liste: this._tb.filter((e) => e && typeof e === "object"), attr: {} };
+      }
       const st = this._hass.states[this._cfg.entity];
       if (!st) return { fehlt: true, liste: [], attr: {} };
       const roh = st.attributes[this._cfg.attribut];
       const liste = Array.isArray(roh) ? roh : roh && typeof roh === "object" ? [roh] : [];
-      return { fehlt: false, liste: liste.filter((e) => e && typeof e === "object"), attr: st.attributes };
+      return { liste: liste.filter((e) => e && typeof e === "object"), attr: st.attributes };
     }
 
     _neuesteOffen() {
@@ -193,60 +315,110 @@
       return !(Array.isArray(l) && l.length);
     }
 
+    _offen(k, standard) {
+      return this._gewaehlt.has(k) ? this._gewaehlt.get(k) : standard;
+    }
+
     _zeichnen() {
       if (!this._cfg || !this._hass) return;
       const tz = this._hass.config?.time_zone || undefined;
-      const { fehlt, liste, attr } = this._liste();
-      const kopf = this._cfg.kopf ? String(this._cfg.kopf).replace(/\{(\w+)\}/g, (_, k) => attr[k] ?? "") : "";
-      const neuesteOffen = this._neuesteOffen();
       const heute = isoTag(new Date(), tz);
-      const signatur = JSON.stringify([liste, kopf, neuesteOffen, this._cfg.nach_tagen ? heute : ""]);
+      // schneller Vergleich: dieselben Objekte wie beim letzten Mal → nichts zu tun
+      const quelle = this._cfg.quelle === "tagesberichte" ? this._tb : this._hass.states[this._cfg.entity];
+      const ohne = this._cfg.offen_nur_ohne ? this._hass.states[this._cfg.offen_nur_ohne] : null;
+      const v = [quelle, ohne, heute, this._tbFehler];
+      if (this._vorher && v.every((x, i) => x === this._vorher[i])) return;
+      this._vorher = v;
+
+      const r = this._liste();
+      const kopf = this._cfg.kopf ? String(this._cfg.kopf).replace(/\{(\w+)\}/g, (_, k) => r.attr[k] ?? "") : "";
+      const neuesteOffen = this._neuesteOffen();
+      const signatur = JSON.stringify([r.liste, r.laedt, r.fehler, r.fehlt, kopf, neuesteOffen, heute]);
       if (signatur === this._signatur) return;
       this._signatur = signatur;
-      this._anzahl = liste.length;
-      this._eintraege = new Map(liste.map((e) => [schluessel(e), e]));
+      this._anzahl = r.liste.length;
+      this._eintraege = new Map(r.liste.map((e) => [schluessel(e), e]));
 
       let html = `<style>${STIL}</style><ha-card>`;
-      if (fehlt) {
+      if (r.laedt) {
+        html += `<div class="hinweis">Tagesberichte werden geladen …</div>`;
+      } else if (r.fehler) {
+        html += `<div class="hinweis fehler">Tagesberichte nicht abrufbar: ${esc(r.fehler)}</div>`;
+      } else if (r.fehlt) {
         html += `<div class="hinweis">${esc(this._cfg.entity)} gibt es nicht.</div>`;
-      } else if (!liste.length) {
+      } else if (!r.liste.length) {
         html += `<div class="hinweis">${esc(this._cfg.leer || "Noch keine Auswertungen.")}</div>`;
       } else {
         if (kopf) html += `<div class="kopf">${esc(kopf)}</div>`;
-        let erster = true;
-        let ersterTag = true;
-        for (const gruppe of ordnen(liste, this._cfg.nach_tagen)) {
-          if (gruppe.tag) {
-            html += `<div class="tag${ersterTag && !kopf ? " erste" : ""}">${esc(tagUeberschrift(gruppe.tag, heute))}</div>`;
-            ersterTag = false;
-          }
-          for (const e of gruppe.eintraege) {
-            const k = schluessel(e);
-            const offen = this._gewaehlt.has(k) ? this._gewaehlt.get(k) : erster && neuesteOffen;
-            erster = false;
-            html += `<details class="eintrag"${offen ? " open" : ""} data-k="${esc(k)}"><summary>`
-              + `<ha-icon class="pfeil" icon="mdi:chevron-right"></ha-icon>`
-              + `<ha-icon class="symbol" icon="${esc(e.symbol || "mdi:circle-small")}"></ha-icon>`
-              + `<span class="titel">${esc(titel(e, tz))}</span></summary><div class="inhalt"></div></details>`;
-          }
-        }
+        html += this._cfg.quelle === "tagesberichte"
+          ? this._tageHtml(r.liste, neuesteOffen)
+          : this._auswertungenHtml(r.liste, neuesteOffen, heute, tz, !!kopf);
       }
       html += "</ha-card>";
       this.shadowRoot.innerHTML = html;
 
-      for (const d of this.shadowRoot.querySelectorAll("details.eintrag")) {
-        d.querySelector("summary").addEventListener("click", () => {
+      for (const d of this.shadowRoot.querySelectorAll("details[data-k]")) {
+        d.querySelector(":scope > summary").addEventListener("click", () => {
           setTimeout(() => this._gewaehlt.set(d.dataset.k, d.open), 0);
         });
-        d.addEventListener("toggle", () => {
+        if (d.classList.contains("eintrag")) {
+          d.addEventListener("toggle", () => {
+            if (d.open) this._inhalt(d);
+          });
           if (d.open) this._inhalt(d);
-        });
-        if (d.open) this._inhalt(d);
+        }
       }
     }
 
+    _auswertungenHtml(liste, neuesteOffen, heute, tz, mitKopf) {
+      let html = "";
+      let erster = true;
+      let ersterTag = true;
+      for (const gruppe of ordnen(liste, this._cfg.nach_tagen)) {
+        if (gruppe.tag) {
+          html += `<div class="tag${ersterTag && !mitKopf ? " erste" : ""}">${esc(tagUeberschrift(gruppe.tag, heute))}</div>`;
+          ersterTag = false;
+        }
+        for (const e of gruppe.eintraege) {
+          html += this._eintragHtml(e, this._offen(schluessel(e), erster && neuesteOffen), esc(titel(e, tz)));
+          erster = false;
+        }
+      }
+      return html;
+    }
+
+    _tageHtml(liste, neuesteOffen) {
+      const oben = this._cfg.nach_monaten ? Math.max(0, Math.round(Number(this._cfg.oben) || 0)) : liste.length;
+      const { einzeln, monate } = monatsGruppen(liste, oben);
+      const zeile = (e) => {
+        const unter = tagUnter(e);
+        return esc(tagTitel(e)) + (unter ? `<small class="unter">${esc(unter)}</small>` : "");
+      };
+      let html = "";
+      einzeln.forEach((e, i) => {
+        html += this._eintragHtml(e, this._offen(schluessel(e), i === 0 && neuesteOffen), zeile(e));
+      });
+      for (const g of monate) {
+        const k = `monat|${g.monat}`;
+        html += `<details class="monat"${this._offen(k, false) ? " open" : ""} data-k="${esc(k)}"><summary>`
+          + `<ha-icon class="pfeil" icon="mdi:chevron-right"></ha-icon><ha-icon class="symbol" icon="mdi:calendar-month-outline"></ha-icon>`
+          + `<span class="titel">${esc(monatName(g.monat))}<small class="unter">${esc(monatUnter(g))}</small></span>`
+          + `</summary><div class="monat-inhalt">`;
+        for (const e of g.eintraege) html += this._eintragHtml(e, this._offen(schluessel(e), false), zeile(e));
+        html += "</div></details>";
+      }
+      return html;
+    }
+
+    _eintragHtml(e, offen, kopfHtml) {
+      return `<details class="eintrag"${offen ? " open" : ""} data-k="${esc(schluessel(e))}"><summary>`
+        + `<ha-icon class="pfeil" icon="mdi:chevron-right"></ha-icon>`
+        + `<ha-icon class="symbol" icon="${esc(e.symbol || "mdi:circle-small")}"></ha-icon>`
+        + `<span class="titel">${kopfHtml}</span></summary><div class="inhalt"></div></details>`;
+    }
+
     async _inhalt(d) {
-      const ziel = d.querySelector(".inhalt");
+      const ziel = d.querySelector(":scope > .inhalt");
       if (!ziel || ziel.dataset.fertig) return;
       ziel.dataset.fertig = "1";
       const e = this._eintraege.get(d.dataset.k) || {};
@@ -268,7 +440,7 @@
     window.customCards.push({
       type: TYP,
       name: "Diabetes-Live: Auswertungen",
-      description: "Auswertungen der peBs Diabetes-Live-Auswertung als aufklappbare Liste.",
+      description: "Auswertungen und Tagesberichte der peBs Diabetes-Live-Auswertung als aufklappbare Liste.",
       documentationURL: "https://github.com/bryce2071/peBs-diabetes-live-auswertung",
     });
   }

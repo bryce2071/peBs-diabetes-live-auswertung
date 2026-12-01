@@ -44,6 +44,24 @@ BEWERTUNGEN = {1: "gut", 2: "ok", 3: "auffällig", 4: "kritisch"}
 SYMBOL = {1: "mdi:check-circle", 2: "mdi:check", 3: "mdi:alert", 4: "mdi:alert-octagon"}
 FARBE = {1: "#2e7d32", 2: "#558b2f", 3: "#ef6c00", 4: "#c62828"}
 
+ANZEIGE = ("name", "art", "bewertung", "note", "titel", "kurz", "markdown", "beginn", "ende", "erstellt", "datum")
+
+
+def anzeige(e: dict[str, Any] | None, mit_markdown: bool = True) -> dict[str, Any] | None:
+    """Was das Dashboard braucht; ``inhalt`` = Markdown ohne die Überschrift (für aufklappbare Einträge)."""
+    if not e:
+        return None
+    x = {k: e.get(k) for k in ANZEIGE if mit_markdown or k != "markdown"}
+    md = str(e.get("markdown") or "")
+    x["inhalt"] = md.split("\n", 1)[1].lstrip("\n") if md.startswith("### ") and "\n" in md else md
+    x["symbol"] = SYMBOL.get(e.get("note"), "mdi:help-circle")
+    x["farbe"] = FARBE.get(e.get("note"), "#9e9e9e")
+    if e.get("art") == "tag":
+        kz = e.get("kennzahlen") or {}
+        x.update({"im_ziel": kz.get("im_ziel"), "unter": kz.get("unter"), "mittel": kz.get("mittel"),
+                  "ziele_erreicht": e.get("ziele_erreicht")})
+    return x
+
 # Schlaf-Signal: Zustände, die „schläft / Handy am Ladegerät“ bzw. „wach“ bedeuten
 SCHLAF_ZUSTAENDE = {"charging", "full", "not_charging", "on", "sleeping", "asleep", "schlaeft", "schläft"}
 WACH_ZUSTAENDE = {"discharging", "off", "awake", "wach"}

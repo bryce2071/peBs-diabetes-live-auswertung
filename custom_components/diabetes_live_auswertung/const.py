@@ -5,7 +5,7 @@ from __future__ import annotations
 DOMAIN = "diabetes_live_auswertung"
 NAME = "peBs Diabetes-Live-Auswertung"
 GERAET = "Diabetes-Live-Auswertung"
-VERSION = "1.2.0"
+VERSION = "1.3.0"
 REPO = "https://github.com/bryce2071/peBs-diabetes-live-auswertung"
 
 # Karte „diabetes-live-liste“ (wird von der Integration ausgeliefert und auf allen Dashboards geladen)
@@ -50,4 +50,4 @@ YOURLOOPS_TAKT = "sensor.yourloops_letzte_daten"  # ändert sich nach jedem Abru
 
 SIGNAL_NEU = f"{DOMAIN}_neu"
 EREIGNIS = f"{DOMAIN}_auswertung"  # Ereignis je neuer Auswertung (für eigene Automationen)
-DIENSTE = ("auswerten", "auswertungen")
+DIENSTE = ("auswerten", "auswertungen", "tagesberichte")

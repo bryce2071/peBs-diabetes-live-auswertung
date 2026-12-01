@@ -5,7 +5,8 @@ const assert = require("node:assert/strict");
 const path = require("node:path");
 
 require(path.join(__dirname, "..", "custom_components", "diabetes_live_auswertung", "frontend", "diabetes-live-liste.js"));
-const { ordnen, titel, tagUeberschrift, tagVerschieben } = globalThis.diabetesLiveListe;
+const { ordnen, titel, tagUeberschrift, tagVerschieben, monatsGruppen, monatUnter, monatName, tagTitel, tagUnter } =
+  globalThis.diabetesLiveListe;
 
 const TZ = "Europe/Berlin";
 
@@ -40,5 +41,24 @@ assert.equal(tagVerschieben("2026-03-01", -1), "2026-02-28");
 assert.equal(tagUeberschrift("2026-12-01", "2026-12-01"), "Heute, 01.12.2026");
 assert.equal(tagUeberschrift("2026-11-30", "2026-12-01"), "Gestern, 30.11.2026");
 assert.equal(tagUeberschrift("2026-11-29", "2026-12-01"), "Sonntag, 29.11.2026");
+
+// Liste der Tagesberichte: neueste einzeln, ältere je Monat
+const berichte = [
+  { art: "tag", datum: "2026-11-30", bewertung: "gut", im_ziel: 73, titel: "30.11.: 73 % im Ziel · 0 % unter 70 · Ø 146 · 5 von 5 Zielen" },
+  { art: "tag", datum: "2026-10-31", bewertung: "ok", im_ziel: 60, titel: "31.10.: 60 % im Ziel" },
+  { art: "tag", datum: "2026-11-29", bewertung: "ok", im_ziel: 68, titel: "29.11.: 68 % im Ziel" },
+  { art: "tag", datum: "2026-12-01", bewertung: "auffällig", im_ziel: 55, titel: "01.12.: 55 % im Ziel" },
+  { art: "tag", datum: "2026-10-30", bewertung: "gut", im_ziel: 80, titel: "30.10.: 80 % im Ziel" },
+];
+const g = monatsGruppen(berichte, 2);
+assert.deepEqual(g.einzeln.map((e) => e.datum), ["2026-12-01", "2026-11-30"]);
+assert.deepEqual(g.monate.map((m) => m.monat), ["2026-11", "2026-10"]);
+assert.deepEqual(g.monate[1].eintraege.map((e) => e.datum), ["2026-10-31", "2026-10-30"]);
+assert.equal(monatUnter(g.monate[0]), "1 Tag · Ø 68 % im Ziel");
+assert.equal(monatUnter(g.monate[1]), "2 Tage · Ø 70 % im Ziel");
+assert.equal(monatsGruppen(berichte, 0).einzeln.length, 0);
+assert.equal(monatName("2026-11"), "November 2026");
+assert.equal(tagTitel(berichte[0]), "Montag, 30.11.2026 · gut");
+assert.equal(tagUnter(berichte[0]), "73 % im Ziel · 0 % unter 70 · Ø 146 · 5 von 5 Zielen");
 
 console.log("Karte: alle Prüfungen bestanden");

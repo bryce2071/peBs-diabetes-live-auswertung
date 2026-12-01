@@ -133,6 +133,9 @@ def test_phasen_ursachen_und_morgenbericht() -> None:
     assert set(tag["ziele"]) == {"im_ziel", "unter", "unter_schwer", "ueber_schwer", "cv"}
     assert tag["gmi"] == 6.9 and "GMI" in tag["markdown"]
     assert tag["phasen"], "Tagesbericht listet die Phasen von gestern"
+    anzeige = logik.anzeige(tag, mit_markdown=False)  # so holt die Karte die Liste der Tage
+    assert anzeige["im_ziel"] == tag["kennzahlen"]["im_ziel"] and anzeige["ziele_erreicht"] == tag["ziele_erreicht"]
+    assert "markdown" not in anzeige and anzeige["inhalt"].startswith("**") and anzeige["datum"] == "2026-11-02"
 
     for e in alle:
         assert e["titel"] and e["markdown"].startswith("### ")

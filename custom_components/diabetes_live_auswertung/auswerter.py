@@ -6,6 +6,7 @@ import asyncio
 import datetime as dt
 from functools import partial
 import logging
+import os
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
@@ -83,6 +84,7 @@ class Auswerter:
         self._abmelden: list[Any] = []
         self._sperre = asyncio.Lock()
         self._geplant: Any = None
+        self._tb_cache: dict[str, tuple[float, dict[str, Any] | None]] = {}  # Datum → (Dateistand, Tagesbericht)
 
     # ------------------------------------------------------------------ Start und Stopp
 
@@ -143,6 +145,29 @@ class Auswerter:
                 _LOGGER.exception("Diabetes-Live-Auswertung: Lauf fehlgeschlagen")
                 self._status("fehler", fehler=f"{type(err).__name__}: {err}")
                 return {"ergebnis": "fehler", "text": str(err)}
+
+    async def async_tagesberichte(self, tage: int | None = None) -> list[dict[str, Any]]:
+        """Gespeicherte Tagesberichte, neueste zuerst – höchstens ``tage`` Stück (ohne Angabe: alle)."""
+        return await self.hass.async_add_executor_job(self._tagesberichte_lesen, tage)
+
+    def _tagesberichte_lesen(self, tage: int | None) -> list[dict[str, Any]]:
+        erg: list[dict[str, Any]] = []
+        for datum in reversed(speicher.tage_auflisten(self.ordner)):
+            try:
+                stempel = os.stat(speicher.tag_pfad(self.ordner, datum)).st_mtime
+            except OSError:
+                continue
+            vorher = self._tb_cache.get(datum)
+            if vorher and vorher[0] == stempel:
+                bericht = vorher[1]
+            else:
+                bericht = next((e for e in speicher.tag_lesen(self.ordner, datum) if e.get("art") == "tag"), None)
+                self._tb_cache[datum] = (stempel, bericht)
+            if bericht:
+                erg.append(bericht)
+                if tage and len(erg) >= tage:
+                    break
+        return erg
 
     async def _vergessen(self) -> None:
         """Auswertungen von gestern und heute verwerfen, damit sie mit der aktuellen Logik neu entstehen."""

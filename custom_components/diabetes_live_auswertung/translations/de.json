@@ -96,6 +96,16 @@
           "description": "Standard: heute."
         }
       }
+    },
+    "tagesberichte": {
+      "name": "Tagesberichte",
+      "description": "Gibt die gespeicherten Tagesberichte als Antwort zurück, neueste zuerst.",
+      "fields": {
+        "tage": {
+          "name": "Anzahl",
+          "description": "Höchstens so viele Tagesberichte (ohne Angabe: alle)."
+        }
+      }
     }
   }
 }

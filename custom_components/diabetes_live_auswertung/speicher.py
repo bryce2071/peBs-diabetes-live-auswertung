@@ -31,6 +31,10 @@ def schreiben(ordner: str, name: str, daten: Any) -> None:
     os.replace(tmp, pfad)
 
 
+def tag_pfad(ordner: str, datum: str) -> str:
+    return os.path.join(ordner, "auswertungen", datum + ".json")
+
+
 def tag_lesen(ordner: str, datum: str) -> list[dict[str, Any]]:
     daten = lesen(ordner, os.path.join("auswertungen", datum + ".json"), [])
     return daten if isinstance(daten, list) else []
