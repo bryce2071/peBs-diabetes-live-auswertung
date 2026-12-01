@@ -10,12 +10,15 @@
     "@bryce2071"
   ],
   "config_flow": true,
-  "dependencies": [],
+  "dependencies": [
+    "frontend",
+    "http"
+  ],
   "documentation": "https://github.com/bryce2071/peBs-diabetes-live-auswertung",
   "integration_type": "service",
   "iot_class": "calculated",
   "issue_tracker": "https://github.com/bryce2071/peBs-diabetes-live-auswertung/issues",
   "requirements": [],
   "single_config_entry": true,
-  "version": "1.0.3"
+  "version": "1.1.0"
 }

@@ -10,9 +10,12 @@ angezeigt und auf Wunsch als Push gemeldet. Nur zur Auswertung – keine Medizin
 from __future__ import annotations
 
 import datetime as dt
+from pathlib import Path
 
 import voluptuous as vol
 
+from homeassistant.components import frontend
+from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant, ServiceCall, ServiceResponse, SupportsResponse
@@ -23,7 +26,7 @@ from homeassistant.util import dt as dt_util
 
 from . import speicher
 from .auswerter import Auswerter
-from .const import DOMAIN
+from .const import DOMAIN, KARTE_URL, STATIC_URL
 
 PLATFORMS = [Platform.SENSOR]
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
@@ -70,6 +73,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: LiveConfigEntry) -> bool
     auswerter = Auswerter(hass, entry)
     entry.runtime_data = auswerter
     entry.async_on_unload(auswerter.async_stop)
+    await _karte_anmelden(hass)
+    entry.async_on_unload(lambda: _karte_abmelden(hass))
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     await auswerter.async_start()
     entry.async_on_unload(entry.add_update_listener(_optionen_geaendert))
@@ -82,3 +87,22 @@ async def async_unload_entry(hass: HomeAssistant, entry: LiveConfigEntry) -> boo
 
 async def _optionen_geaendert(hass: HomeAssistant, entry: LiveConfigEntry) -> None:
     await hass.config_entries.async_reload(entry.entry_id)
+
+
+async def _karte_anmelden(hass: HomeAssistant) -> None:
+    """Karte „diabetes-live-liste“ ausliefern und auf allen Dashboards laden."""
+    merker = hass.data.setdefault(DOMAIN, {})
+    if not merker.get("statisch"):
+        await hass.http.async_register_static_paths(
+            [StaticPathConfig(STATIC_URL, str(Path(__file__).parent / "frontend"), True)]
+        )
+        merker["statisch"] = True
+    if not merker.get("karte"):
+        frontend.add_extra_js_url(hass, KARTE_URL)
+        merker["karte"] = True
+
+
+def _karte_abmelden(hass: HomeAssistant) -> None:
+    merker = hass.data.setdefault(DOMAIN, {})
+    if merker.pop("karte", False):
+        frontend.remove_extra_js_url(hass, KARTE_URL)

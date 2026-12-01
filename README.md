@@ -74,12 +74,46 @@ vorbei ist, wird gespeichert, aber nicht gemeldet.
 | `sensor.diabetes_live_phase` | laufende Phase (live, alle 5 Minuten), Attribut `text` mit einem kurzen Satz, Spitze und Zeit im Ziel bisher |
 | `sensor.diabetes_live_letzte_auswertung` | Titel der neuesten Auswertung; Attribute `markdown`, `bewertung`, `ursachen`, `tipps`, `team`, `kurve` |
 | `sensor.diabetes_live_morgenbericht` | „Nacht … · Tag …“; Attribute `nacht` und `tag` mit `markdown` |
-| `sensor.diabetes_live_heute` | Anzahl der Auswertungen seit dem Aufstehen; Attribut `auswertungen` (Liste mit `markdown`) |
-| `sensor.diabetes_live_verlauf` | die letzten 40 Auswertungen, neueste zuerst, mit `titel`, `bewertung`, `symbol` und `inhalt` (Markdown ohne Überschrift, z. B. für aufklappbare `<details>` im Markdown-Karten-Verlauf) |
+| `sensor.diabetes_live_heute` | Anzahl der Auswertungen seit dem Aufstehen; Attribute `zusammenfassung` und `auswertungen` (Liste mit `titel`, `bewertung`, `symbol` und `inhalt`) |
+| `sensor.diabetes_live_verlauf` | die letzten 40 Auswertungen, neueste zuerst, mit `titel`, `bewertung`, `symbol` und `inhalt` (Markdown ohne Überschrift) |
 | `sensor.diabetes_live_status` | Diagnose: letzter Lauf, erkannter Schlaf, Fehler |
 
 Große Attribute werden nicht in die Datenbank geschrieben. Jede neue Auswertung löst außerdem das Ereignis
 `diabetes_live_auswertung_auswertung` aus (mit `art`, `name`, `bewertung`, `note`, `titel`, `kurz`).
+
+## Karte
+
+Die Integration liefert die Karte `custom:diabetes-live-liste` mit und lädt sie auf allen Dashboards (keine
+Ressource nötig). Sie zeigt Auswertungen als Liste zum Aufklappen: Antippen öffnet die Details, aufgeklappte
+Einträge bleiben offen, auch wenn neue Auswertungen dazukommen.
+
+```yaml
+# Seit dem Aufstehen, neueste offen
+type: custom:diabetes-live-liste
+entity: sensor.diabetes_live_heute
+kopf: "Seit dem Aufstehen: {zusammenfassung}"
+
+# Die letzte Nacht – offen, solange es heute noch keine Auswertung gibt
+type: custom:diabetes-live-liste
+entity: sensor.diabetes_live_morgenbericht
+attribut: nacht
+offen_nur_ohne: sensor.diabetes_live_heute
+
+# Verlauf nach Tagen (Tagesbericht oben, Nacht unten)
+type: custom:diabetes-live-liste
+entity: sensor.diabetes_live_verlauf
+nach_tagen: true
+```
+
+| Option | Standard | Bedeutung |
+|---|---|---|
+| `entity` | – | Sensor der Integration |
+| `attribut` | `auswertungen` | Liste oder einzelne Auswertung (`nacht`, `tag` am Morgenbericht) |
+| `kopf` | – | Zeile über der Liste; `{name}` wird durch das Attribut `name` der Entität ersetzt |
+| `nach_tagen` | `false` | nach Tagen gruppieren |
+| `offen` | `neueste` | `neueste` oder `keine` |
+| `offen_nur_ohne` | – | die neueste nur öffnen, solange diese Entität keine Auswertungen hat |
+| `leer` | „Noch keine Auswertungen.“ | Text, solange es nichts gibt |
 
 ## Dienste
 
