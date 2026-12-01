@@ -18,7 +18,7 @@
  */
 
 (() => {
-  const VERSION = "1.1.1";
+  const VERSION = "1.2.0";
   const TYP = "diabetes-live-liste";
   const WOCHENTAGE = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
 

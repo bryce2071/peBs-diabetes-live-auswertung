@@ -347,6 +347,46 @@ def iob_bei(d: Daten, t: dt.datetime) -> float | None:
     return _zahl(vorher[-1].get("iob"))
 
 
+def hand_boli(d: Daten, a: dt.datetime, b: dt.datetime) -> list[dict[str, Any]]:
+    """Boli von Hand am Handheld (im DBLG1-Verlauf „Benutzer“, Korrektur) mit dem Verlauf danach."""
+    erg = []
+    for x in d.zwischen("bolus", a, b):
+        ie = _zahl(x.get("ie")) or 0
+        if ie <= 0 or x.get("kh") or str(x.get("art")) != "manual":
+            continue
+        t = x["_t"]
+        nach = d.kurve.zwischen(t + dt.timedelta(minutes=5), t + dt.timedelta(hours=4))
+        tief = min(nach, key=lambda p: p[1]) if nach else None
+        erg.append({
+            "zeit": iso(t),
+            "ie": round(ie, 2),
+            "wert": d.kurve.wert_bei(t, 15),
+            "aktiv": iob_bei(d, t),
+            "nach_2h": d.kurve.wert_bei(t + dt.timedelta(hours=2), 10),
+            "tiefster": tief[1] if tief else None,
+            "tiefster_um": iso(tief[0]) if tief else None,
+        })
+    return erg
+
+
+def hand_text(h: dict[str, Any], tz: ZoneInfo) -> str:
+    """„3 IE um 14:15 bei 232 (aktiv laut DBLG1 15 IE) → nach 2 h 150, tiefster Wert danach 120“"""
+    text = f"{z(h.get('ie'))} IE um {uhr(zeit(h.get('zeit')), tz)}"
+    if h.get("wert") is not None:
+        text += f" bei {h['wert']}"
+    if h.get("aktiv"):
+        text += f" (aktiv laut DBLG1 schon {z(h['aktiv'])} IE)"
+    danach = []
+    if h.get("nach_2h") is not None:
+        danach.append(f"nach 2 h {h['nach_2h']}")
+    if h.get("tiefster") is not None:
+        if h["tiefster"] < 70:
+            danach.append(f"Unterzucker bis {h['tiefster']} um {uhr(zeit(h.get('tiefster_um')), tz)}")
+        else:
+            danach.append(f"tiefster Wert danach {h['tiefster']}")
+    return text + (" → " + ", ".join(danach) if danach else "")
+
+
 def sensor_unterbrechungen(d: Daten, a: dt.datetime, b: dt.datetime) -> list[dict[str, Any]]:
     """Sensorwechsel (Aufwärmen) und Lücken über 30 Minuten im Abschnitt."""
     erg = []
@@ -677,7 +717,7 @@ TIPPS: dict[str, str] = {
     "hoch_gestartet": "Ist der Wert vor dem Essen schon hoch, die Mahlzeit eingeben und mit dem Essen etwas warten (Spritz-Ess-Abstand) – den passenden Abstand mit dem Team klären.",
     "korrektur_hypo": "Der Unterzucker folgte auf die Korrektur eines Hochs – am meisten hilft, das Hoch zu vermeiden. Fordert das DBLG1 KH an, sie gleich nehmen.",
     "hypo_nach_mahlzeit": "KH-Angabe prüfen (weniger gegessen als eingegeben?) und Bewegung nach dem Essen als Sport ankündigen.",
-    "hand_bolus": "Manuelle Korrekturen möglichst vermeiden – sie kommen zum automatischen Insulin dazu.",
+    "hand_bolus": "Ein Bolus von Hand kommt zu dem Insulin dazu, das das DBLG1 schon automatisch gibt. Vorher aufs aktive Insulin schauen – wann eine Korrektur von Hand sinnvoll ist, mit dem Diabetesteam klären.",
     "rebound": "Unterzucker dosiert behandeln: schnelle KH (Faustregel 15 g), 15 Minuten warten, erst dann nachlegen. Die genaue Menge mit dem Team festlegen.",
     "sensor": "Sensor in einer ruhigen Phase wechseln (z. B. vor dem Frühstück), nicht direkt nach einer Mahlzeit.",
     "loop_aus": "Prüfen, warum der Loop pausiert war (Verbindung zu Pumpe oder Sensor, Handset geladen?).",
@@ -697,6 +737,7 @@ TEAM: dict[str, str] = {
     "korrektur_hypo": "Häufig Unterzucker nach automatischen Korrekturen eines Hochs: Aggressivität bei Hyperglykämie ansprechen.",
     "hypo_nach_mahlzeit": "Wiederholt Unterzucker nach dem {name}: Mahlzeitfaktor fürs {name} ansprechen.",
     "dawn": "Anstieg in den frühen Morgenstunden: ob das DBLG1 das abfangen kann.",
+    "hand_bolus": "Wiederholt Unterzucker nach einem Bolus von Hand: besprechen, wann eine Korrektur von Hand sinnvoll ist.",
 }
 
 
@@ -704,9 +745,11 @@ def _ursache(code: str, text: str, gewicht: int = 2, **x: Any) -> dict[str, Any]
     return {"code": code, "text": text, "gewicht": gewicht, **x}
 
 
-def _korrekturen(d: Daten, a: dt.datetime, b: dt.datetime) -> float:
+def _korrekturen(d: Daten, a: dt.datetime, b: dt.datetime, hand: bool = False) -> float:
+    """Korrekturboli ohne Mahlzeit: automatisch vom DBLG1 oder (hand=True) von Hand am Handheld."""
     return round(
-        sum(_zahl(x.get("ie")) or 0 for x in d.zwischen("bolus", a, b) if not x.get("kh")), 2
+        sum(_zahl(x.get("ie")) or 0 for x in d.zwischen("bolus", a, b)
+            if not x.get("kh") and (str(x.get("art")) == "manual") == hand), 2
     )
 
 
@@ -716,20 +759,24 @@ def _hypo_ursachen(d: Daten, hypo: dict[str, Any], tz: ZoneInfo, k: dict[str, An
     t = hypo["beginn"]
     vorher = d.kurve.zwischen(t - dt.timedelta(hours=3), t)
     hoch = max(vorher, key=lambda p: p[1]) if vorher else None
-    hand = [x for x in d.zwischen("bolus", t - dt.timedelta(hours=6), t) if str(x.get("art")) == "manual"]
+    hand = hand_boli(d, t - dt.timedelta(hours=6), t)
     if hand:
-        x = hand[-1]
-        erg.append(_ursache("hand_bolus", f"Manuelle Korrektur von {z(_zahl(x.get('ie')))} E um {uhr(x['_t'], tz)}, "
+        h = hand[-1]
+        vorher_text = f" bei {h['wert']}" if h.get("wert") is not None else ""
+        if h.get("aktiv"):
+            vorher_text += f", als laut DBLG1 schon {z(h['aktiv'])} IE aktiv waren"
+        mehr = f" (insgesamt {len(hand)} Boli von Hand mit {z(sum(x['ie'] for x in hand))} IE)" if len(hand) > 1 else ""
+        erg.append(_ursache("hand_bolus", f"Bolus von Hand: {z(h['ie'])} IE um {uhr(zeit(h['zeit']), tz)}{vorher_text}{mehr} – "
                                           f"danach Unterzucker um {uhr(t, tz)} (tiefster Wert {hypo['min']}).", 3))
     korr = _korrekturen(d, t - dt.timedelta(hours=3), t)
     iob = iob_bei(d, t)
     if hoch and hoch[1] > 200 and _korrekturen(d, hoch[0] - dt.timedelta(hours=1), t) >= 3:
         korr = _korrekturen(d, hoch[0] - dt.timedelta(hours=1), t)
         erg.append(_ursache("korrektur_hypo", f"Nach dem Hoch von {hoch[1]} um {uhr(hoch[0], tz)} korrigierte das DBLG1 "
-                                              f"{z(korr)} E, danach Unterzucker bis {hypo['min']}.", 3))
+                                              f"{z(korr)} IE, danach Unterzucker bis {hypo['min']}.", 3))
     elif korr >= 3 and (iob or 0) >= 5 and not hand:
-        erg.append(_ursache("korrektur_hypo", f"In den 3 Stunden davor korrigierte das DBLG1 {z(korr)} E (Werte bis "
-                                              f"{hoch[1] if hoch else '?'}); beim Unterzucker waren noch {z(iob)} E aktiv.", 2))
+        erg.append(_ursache("korrektur_hypo", f"In den 3 Stunden davor korrigierte das DBLG1 {z(korr)} IE (Werte bis "
+                                              f"{hoch[1] if hoch else '?'}); beim Unterzucker waren noch {z(iob)} IE aktiv.", 2))
     neu = [u for u in sensor_unterbrechungen(d, t - dt.timedelta(hours=12), t)
            if u["art"] == "sensorwechsel" or (u["ende"] - u["beginn"]) >= dt.timedelta(minutes=60)]
     if neu:
@@ -775,8 +822,8 @@ def _hoch_ursachen(
     if ins["sicherheitsbasal_min"] >= 30 and not any(x["code"] == "sensor" for x in erg):
         erg.append(_ursache("loop_aus", f"Loop lief {dauer(ins['sicherheitsbasal_min'])} nicht automatisch (Sicherheitsbasal).", 2))
     if kz.get("hoch_250_min", 0) >= 120:
-        korr = _korrekturen(d, a, b)
-        erg.append(_ursache("lange_hoch", f"{dauer(kz['hoch_250_min'])} am Stück über 250 trotz {z(korr)} E Korrektur.", 3))
+        korr = _korrekturen(d, a, b) + _korrekturen(d, a, b, hand=True)
+        erg.append(_ursache("lange_hoch", f"{dauer(kz['hoch_250_min'])} am Stück über 250 trotz {z(korr)} IE Korrektur.", 3))
     if nicht_mahlzeit:
         for m in nicht_eingegebene_mahlzeiten(d, a, b, eingegebene_mahlzeiten(d, a - dt.timedelta(hours=1), b + 60 * MIN), k):
             danach = d.kurve.zwischen(m["anstieg"], m["anstieg"] + dt.timedelta(hours=3))
@@ -879,7 +926,7 @@ def auswerten_phase(
                                                              f"stieg ({', '.join(teile)}).", 3 if (spitze or 0) > k["ober"] else 1))
             if m.get("reduziert"):
                 ab, empf = m["reduziert"]
-                ursachen.append(_ursache("bolus_reduziert", f"Mahlzeitenbolus von Hand gekürzt: {z(ab)} statt {z(empf)} E.",
+                ursachen.append(_ursache("bolus_reduziert", f"Mahlzeitenbolus von Hand gekürzt: {z(ab)} statt {z(empf)} IE.",
                                          3 if (spitze or 0) > k["ober"] else 1))
             spaet = any(u["code"] == "spaet_eingegeben" for u in ursachen)
             if davor_gegessen and spitze is not None and spitze > k["ober"]:
@@ -919,7 +966,7 @@ def auswerten_phase(
             iob = iob_bei(d, b)
             g = d.kurve.wert_bei(b, 15)
             if iob is not None and iob >= 8:
-                ursachen.append(_ursache("viel_iob_bett", f"Mit {z(iob)} E aktivem Insulin ins Bett (Wert {g or '?'}).", 1))
+                ursachen.append(_ursache("viel_iob_bett", f"Mit {z(iob)} IE aktivem Insulin ins Bett (Wert {g or '?'}).", 1))
     ursachen = _ohne_doppelte(ursachen)
     if note == 0:
         note = 2
@@ -946,7 +993,7 @@ def auswerten_nacht(
     iob = iob_bei(d, a)
     g_bett = d.kurve.wert_bei(a, 15)
     if iob is not None and iob >= 8 and kz.get("hypos"):
-        ursachen.append(_ursache("viel_iob_bett", f"Mit {z(iob)} E aktivem Insulin ins Bett gegangen (Wert {g_bett or '?'}).", 2))
+        ursachen.append(_ursache("viel_iob_bett", f"Mit {z(iob)} IE aktivem Insulin ins Bett gegangen (Wert {g_bett or '?'}).", 2))
     for h in kz.get("hypos", []):
         ursachen.extend(_hypo_ursachen(d, h, tz, k) or [_ursache("hypo_ohne_grund", f"Unterzucker um {uhr(h['beginn'], tz)} "
                                                                                     f"(tiefster Wert {h['min']}).", 2)])
@@ -966,7 +1013,7 @@ def auswerten_nacht(
     extra = {
         "vorlauf": {"beginn": vor_a, "mittel": vor.get("mittel"), "max": vor.get("max"), "min": vor.get("min"),
                     "mahlzeiten": [{"zeit": iso(m["beginn"]), "kh": m["kh"]} for m in letzte],
-                    "korrekturen": _korrekturen(d, vor_a, a)},
+                    "korrekturen": _korrekturen(d, vor_a, a), "hand": _korrekturen(d, vor_a, a, hand=True)},
         "bett_wert": g_bett,
         "iob_bett": iob,
         "wach_wert": d.kurve.wert_bei(b, 15),
@@ -1043,6 +1090,7 @@ def _ergebnis(
         "bewertung": BEWERTUNGEN[note],
         "kennzahlen": _kz_kurz(kz),
         "insulin": {x: y for x, y in ins.items() if x != "hand"},
+        "hand_boli": hand_boli(d, a, b),
         "hypo_kh": round(sum(_zahl(x.get("kh")) or 0 for x in kh_extra), 1),
         "hypo_kh_anzahl": len(kh_extra),
         "ursachen": [{"code": u["code"], "text": u["text"], "gewicht": u["gewicht"]} for u in ursachen],
@@ -1168,7 +1216,7 @@ def markdown(e: dict[str, Any], tz: ZoneInfo, k: dict[str, Any]) -> str:
     if e["art"] == "mahlzeit":
         mz, info = e.get("mahlzeit", {}), e.get("mahlzeit_info", {})
         if info.get("eingegeben"):
-            kopf = f"**{z(info.get('kh'), 0)} g KH eingegeben um {uhr(a, tz)}**, Mahlzeitenbolus {z(info.get('bolus'))} E"
+            kopf = f"**{z(info.get('kh'), 0)} g KH eingegeben um {uhr(a, tz)}**, Mahlzeitenbolus {z(info.get('bolus'))} IE"
             if info.get("zweigeteilt"):
                 kopf += " (zweigeteilt)"
         else:
@@ -1198,16 +1246,24 @@ def markdown(e: dict[str, Any], tz: ZoneInfo, k: dict[str, Any]) -> str:
         if vor.get("max") is not None:
             teile.append(f"Werte {vor.get('min')}–{vor.get('max')}")
         if vor.get("korrekturen"):
-            teile.append(f"{z(vor['korrekturen'])} E Korrektur")
+            teile.append(f"{z(vor['korrekturen'])} IE automatische Korrektur")
+        if vor.get("hand"):
+            teile.append(f"{z(vor['hand'])} IE Bolus von Hand")
         if n.get("iob_bett") is not None:
-            teile.append(f"{z(n['iob_bett'])} E aktiv beim Schlafengehen")
+            teile.append(f"{z(n['iob_bett'])} IE aktiv beim Schlafengehen")
         if teile:
             zeilen.append("Die 4 Stunden davor: " + ", ".join(teile) + ".")
+    hand = e.get("hand_boli") or []
+    if len(hand) == 1:
+        zeilen.append(f"**Bolus von Hand:** {hand_text(hand[0], tz)}")
+    elif hand:
+        zeilen.append(f"**Boli von Hand** ({len(hand)}×, zusammen {z(sum(h['ie'] for h in hand))} IE):")
+        zeilen += [f"- {hand_text(h, tz)}" for h in hand]
     zeilen.append("")
     zeilen.append("| Im Ziel | Unter 70 | Über 180 | Spitze | Tiefster | Insulin |")
     zeilen.append("|:-:|:-:|:-:|:-:|:-:|:-:|")
     zeilen.append(f"| {z(kz.get('im_ziel'), 0)} % | {dauer(kz.get('min_unter'))} | {dauer(kz.get('min_ueber'))} | "
-                  f"{kz.get('max', '–')} | {kz.get('min', '–')} | {z(ins.get('gesamt'))} E |")
+                  f"{kz.get('max', '–')} | {kz.get('min', '–')} | {z(ins.get('gesamt'))} IE |")
     if e.get("hypo_kh_anzahl"):
         zeilen.append(f"\nHypo-KH: {e['hypo_kh_anzahl']}× zusammen {z(e['hypo_kh'], 0)} g")
     gruende = [u for u in e["ursachen"] if u["code"] != "gut"]
@@ -1294,6 +1350,7 @@ def tagesbericht(
         "bewertung": BEWERTUNGEN[note],
         "kennzahlen": _kz_kurz(kz),
         "insulin": {x: y for x, y in ins.items() if x != "hand"},
+        "hand_boli": hand_boli(d, a, b),
         "kh": round(sum(m["kh"] for m in mahl), 1),
         "mahlzeiten": len(mahl),
         "hypo_kh": round(sum(_zahl(x.get("kh")) or 0 for x in kh_extra), 1),
@@ -1338,10 +1395,17 @@ def _tag_markdown(e: dict[str, Any], tz: ZoneInfo, k: dict[str, Any]) -> str:
     zeilen.append("")
     zeilen += [f"- {'✓' if v['ok'] else '✗'} {v['text']}" for v in e["ziele"].values()]
     zeilen.append("")
-    zeilen.append(f"Insulin {z(ins.get('gesamt'))} E (Basal {z(ins.get('basal'))}, Mahlzeiten {z(ins.get('bolus_mahlzeit'))}, "
-                  f"Korrekturen {z(ins.get('bolus_auto') + ins.get('bolus_hand'))}) · {e['mahlzeiten']} Mahlzeiten mit "
-                  f"{z(e['kh'], 0)} g KH · " + (f"Hypo-KH {e['hypo_kh_anzahl']}× ({z(e['hypo_kh'], 0)} g)" if e["hypo_kh_anzahl"]
-                                                 else "keine Hypo-KH"))
+    hand = e.get("hand_boli") or []
+    zeilen.append(f"Insulin {z(ins.get('gesamt'))} IE: Basal {z(ins.get('basal'))} · Mahlzeiten {z(ins.get('bolus_mahlzeit'))} · "
+                  f"automatische Korrekturen {z(ins.get('bolus_auto'))}" +
+                  (f" · von Hand {z(ins.get('bolus_hand'))}" if ins.get("bolus_hand") else ""))
+    zeilen.append(f"{e['mahlzeiten']} Mahlzeiten mit {z(e['kh'], 0)} g KH · " +
+                  (f"Hypo-KH {e['hypo_kh_anzahl']}× ({z(e['hypo_kh'], 0)} g)" if e["hypo_kh_anzahl"] else "keine Hypo-KH"))
+    if len(hand) == 1:
+        zeilen.append(f"\n**Bolus von Hand:** {hand_text(hand[0], tz)}")
+    elif hand:
+        zeilen.append(f"\n**Boli von Hand** ({len(hand)}×, zusammen {z(sum(h['ie'] for h in hand))} IE):")
+        zeilen += [f"- {hand_text(h, tz)}" for h in hand]
     if e.get("gmi") is not None:
         text = f"\n**GMI (geschätzter HbA1c aus 14 Tagen): {z1(e['gmi'])} %**"
         if e.get("gmi_vorher") is not None:

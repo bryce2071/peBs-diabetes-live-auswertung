@@ -24,6 +24,11 @@ als Push gemeldet.
 Mahlzeiten ohne Eingabe erkennt die Auswertung am schnellen Anstieg (mindestens 60 mg/dL in 45 Minuten, nicht nach
 einem Unterzucker oder Hypo-KH).
 
+**Bolus von Hand:** Korrekturen, die du selbst am Handheld gibst (im DBLG1-Verlauf „Benutzer“, Korrektur), stehen
+in der Phase und im Tagesbericht jeweils mit Uhrzeit, Menge, Wert dabei, aktivem Insulin laut DBLG1 und dem
+Verlauf danach (nach 2 Stunden, tiefster Wert in den 4 Stunden danach). Folgt ein Unterzucker, wird er dem Bolus
+zugeordnet. Im Tagesbericht ist das Insulin aufgeteilt in Basal, Mahlzeiten, automatische Korrekturen und von Hand.
+
 **Erkannte Ursachen** (Auswahl): Mahlzeit nicht oder erst bei steigendem Wert eingegeben · Bolus von Hand gekürzt ·
 stärkerer Anstieg als zur KH-Menge passt · Unterzucker nach automatischer oder manueller Korrektur eines Hochs ·
 Anstieg nach Hypo-KH · Sensorwechsel/Datenlücke · Loop pausiert · lange über 250 · spätes Essen vor der Nacht ·

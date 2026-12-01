@@ -175,3 +175,34 @@ def test_schlaf_signal_zustaende() -> None:
         t + dt.timedelta(hours=8),
     )
     assert len(iv) == 1 and iv[0]["ende"] == t + dt.timedelta(hours=6)  # kurze Unterbrechung überbrückt
+
+
+def test_bolus_von_hand_und_einheiten() -> None:
+    """Ein Bolus von Hand am Handheld (DBLG1-Verlauf: Benutzer, Korrektur) steht in Phase und Tagesbericht."""
+    import re
+
+    eintraege = _tag(START - dt.timedelta(days=1), 3)
+    um = dt.datetime(2026, 11, 2, 14, 15, tzinfo=TZ)
+    eintraege.append({"k": "bolus", "t": _iso(um), "ie": 3.0, "art": "manual", "id": "bolus-hand"})
+    eintraege.sort(key=lambda x: x["t"])
+    alle, _ = _laeufe(eintraege, _signal(START), START + dt.timedelta(hours=5), START + dt.timedelta(days=1, hours=8))
+
+    mit_hand = [e for e in alle if e.get("hand_boli")]
+    assert len(mit_hand) == 2  # die Phase mit dem Bolus und der Tagesbericht
+    phase = next(e for e in mit_hand if e["art"] != "tag")
+    h = phase["hand_boli"][0]
+    assert h["ie"] == 3.0 and logik.zeit(h["zeit"]) == um
+    assert h["wert"] is not None and h["tiefster"] is not None
+    assert "**Bolus von Hand:** 3 IE um 14:15 bei " in phase["markdown"]
+    assert phase["insulin"]["bolus_hand"] == 3.0
+
+    # der Unterzucker danach wird dem Bolus von Hand zugeordnet
+    unterzucker = [e for e in alle if e["datum"] == "2026-11-02" and e["kennzahlen"].get("hypos")]
+    assert any("hand_bolus" in e["codes"] for e in unterzucker)
+
+    tag = next(e for e in alle if e["art"] == "tag" and e["datum"] == "2026-11-02")
+    assert "· von Hand 3" in tag["markdown"] and "**Bolus von Hand:** 3 IE um 14:15" in tag["markdown"]
+
+    # Insulin immer als IE, nie als E
+    for e in alle:
+        assert not re.search(r"\d E\b", e["markdown"]), e["markdown"]
