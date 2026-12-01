@@ -18,7 +18,7 @@
  */
 
 (() => {
-  const VERSION = "1.1.0";
+  const VERSION = "1.1.1";
   const TYP = "diabetes-live-liste";
   const WOCHENTAGE = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
 
@@ -117,7 +117,7 @@
       display: flex; align-items: center; gap: 6px;
       list-style: none; cursor: pointer; user-select: none; -webkit-user-select: none;
       -webkit-tap-highlight-color: transparent;
-      padding: 6px 0; line-height: 20px; font-weight: 500;
+      padding: 4px 0; line-height: 20px; font-weight: 500;
     }
     summary::-webkit-details-marker { display: none; }
     summary::marker { content: ""; }

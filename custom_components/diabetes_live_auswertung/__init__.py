@@ -10,6 +10,7 @@ angezeigt und auf Wunsch als Push gemeldet. Nur zur Auswertung – keine Medizin
 from __future__ import annotations
 
 import datetime as dt
+import hashlib
 from pathlib import Path
 
 import voluptuous as vol
@@ -26,7 +27,7 @@ from homeassistant.util import dt as dt_util
 
 from . import speicher
 from .auswerter import Auswerter
-from .const import DOMAIN, KARTE_URL, STATIC_URL
+from .const import DOMAIN, KARTE_DATEI, KARTE_URL, STATIC_URL
 
 PLATFORMS = [Platform.SENSOR]
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
@@ -89,20 +90,29 @@ async def _optionen_geaendert(hass: HomeAssistant, entry: LiveConfigEntry) -> No
     await hass.config_entries.async_reload(entry.entry_id)
 
 
+def _pruefsumme(datei: Path) -> str:
+    return hashlib.sha1(datei.read_bytes()).hexdigest()[:10]
+
+
 async def _karte_anmelden(hass: HomeAssistant) -> None:
-    """Karte „diabetes-live-liste“ ausliefern und auf allen Dashboards laden."""
+    """Karte „diabetes-live-liste“ ausliefern und auf allen Dashboards laden.
+
+    Die Adresse trägt die Prüfsumme der Datei: Nach einem Update der Karte lädt der Browser sie neu,
+    und dafür reicht schon ein Neuladen der Integration.
+    """
     merker = hass.data.setdefault(DOMAIN, {})
+    ordner = Path(__file__).parent / "frontend"
     if not merker.get("statisch"):
-        await hass.http.async_register_static_paths(
-            [StaticPathConfig(STATIC_URL, str(Path(__file__).parent / "frontend"), True)]
-        )
+        await hass.http.async_register_static_paths([StaticPathConfig(STATIC_URL, str(ordner), True)])
         merker["statisch"] = True
     if not merker.get("karte"):
-        frontend.add_extra_js_url(hass, KARTE_URL)
-        merker["karte"] = True
+        stempel = await hass.async_add_executor_job(_pruefsumme, ordner / KARTE_DATEI)
+        url = f"{KARTE_URL}?v={stempel}"
+        frontend.add_extra_js_url(hass, url)
+        merker["karte"] = url
 
 
 def _karte_abmelden(hass: HomeAssistant) -> None:
-    merker = hass.data.setdefault(DOMAIN, {})
-    if merker.pop("karte", False):
-        frontend.remove_extra_js_url(hass, KARTE_URL)
+    url = hass.data.setdefault(DOMAIN, {}).pop("karte", None)
+    if url:
+        frontend.remove_extra_js_url(hass, url)

@@ -5,13 +5,13 @@ from __future__ import annotations
 DOMAIN = "diabetes_live_auswertung"
 NAME = "peBs Diabetes-Live-Auswertung"
 GERAET = "Diabetes-Live-Auswertung"
-VERSION = "1.1.0"
+VERSION = "1.1.1"
 REPO = "https://github.com/bryce2071/peBs-diabetes-live-auswertung"
 
 # Karte „diabetes-live-liste“ (wird von der Integration ausgeliefert und auf allen Dashboards geladen)
 STATIC_URL = "/diabetes_live_auswertung_dateien"
 KARTE_DATEI = "diabetes-live-liste.js"
-KARTE_URL = f"{STATIC_URL}/{KARTE_DATEI}?v={VERSION}"
+KARTE_URL = f"{STATIC_URL}/{KARTE_DATEI}"  # beim Laden kommt ?v=<Prüfsumme der Datei> dazu
 
 ORDNER = "diabetes_live_auswertung"  # <config>/diabetes_live_auswertung/
 DATEN_STUNDEN = 48  # so viele Stunden holt jeder Lauf aus yourloops.daten
