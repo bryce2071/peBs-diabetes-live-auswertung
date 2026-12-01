@@ -397,7 +397,7 @@ class Auswerter:
         """Sensoren aus den gespeicherten Auswertungen der letzten Tage füllen."""
         tage = await self.hass.async_add_executor_job(speicher.tage_auflisten, self.ordner)
         alle: list[dict[str, Any]] = []
-        for datum in tage[-4:]:
+        for datum in tage[-6:]:
             alle += await self.hass.async_add_executor_job(speicher.tag_lesen, self.ordner, datum)
         alle.sort(key=lambda e: e.get("erstellt") or e.get("ende") or "")
         self.letzte = alle[-1] if alle else None
@@ -411,10 +411,8 @@ class Auswerter:
         heute = [e for e in alle if e.get("art") not in ("nacht", "tag") and (logik.zeit(e.get("beginn")) or wach) >= wach]
         heute.sort(key=lambda e: e.get("beginn") or "")
         self.heute = heute
-        self.verlauf = [
-            {x: e.get(x) for x in ("name", "art", "bewertung", "note", "titel", "kurz", "beginn", "ende", "datum", "erstellt")}
-            for e in reversed(alle[-VERLAUF_ANZAHL:])
-        ]
+        # Neueste zuerst nach Beginn; der Tagesbericht steht damit am Ende seines Tages
+        self.verlauf = sorted(alle, key=lambda e: (e.get("beginn") or "", e.get("art") != "tag"), reverse=True)[:VERLAUF_ANZAHL]
         async_dispatcher_send(self.hass, SIGNAL_NEU)
 
     def _status(self, zustand: str, **attr: Any) -> None:

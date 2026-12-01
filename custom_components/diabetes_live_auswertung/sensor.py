@@ -18,10 +18,13 @@ from .const import DOMAIN, SIGNAL_NEU
 ANZEIGE = ("name", "art", "bewertung", "note", "titel", "kurz", "markdown", "beginn", "ende", "erstellt", "datum")
 
 
-def _anzeige(e: dict[str, Any] | None) -> dict[str, Any] | None:
+def _anzeige(e: dict[str, Any] | None, mit_markdown: bool = True) -> dict[str, Any] | None:
+    """Was das Dashboard braucht; ``inhalt`` = Markdown ohne die Überschrift (für aufklappbare Einträge)."""
     if not e:
         return None
-    x = {k: e.get(k) for k in ANZEIGE}
+    x = {k: e.get(k) for k in ANZEIGE if mit_markdown or k != "markdown"}
+    md = str(e.get("markdown") or "")
+    x["inhalt"] = md.split("\n", 1)[1].lstrip("\n") if md.startswith("### ") and "\n" in md else md
     x["symbol"] = logik.SYMBOL.get(e.get("note"), "mdi:help-circle")
     x["farbe"] = logik.FARBE.get(e.get("note"), "#9e9e9e")
     return x
@@ -160,7 +163,7 @@ class HeuteSensor(Basis):
         zaehler = Counter(e.get("bewertung") for e in self.a.heute)
         return {
             "zusammenfassung": " · ".join(f"{n} {b}" for b, n in zaehler.items()) or "noch nichts",
-            "auswertungen": [_anzeige(e) for e in self.a.heute],
+            "auswertungen": [_anzeige(e, mit_markdown=False) for e in self.a.heute],
         }
 
 
@@ -176,7 +179,7 @@ class VerlaufSensor(Basis):
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        return {"auswertungen": self.a.verlauf}
+        return {"auswertungen": [_anzeige(e, mit_markdown=False) for e in self.a.verlauf]}
 
 
 class StatusSensor(Basis):

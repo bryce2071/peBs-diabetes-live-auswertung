@@ -75,7 +75,7 @@ vorbei ist, wird gespeichert, aber nicht gemeldet.
 | `sensor.diabetes_live_letzte_auswertung` | Titel der neuesten Auswertung; Attribute `markdown`, `bewertung`, `ursachen`, `tipps`, `team`, `kurve` |
 | `sensor.diabetes_live_morgenbericht` | „Nacht … · Tag …“; Attribute `nacht` und `tag` mit `markdown` |
 | `sensor.diabetes_live_heute` | Anzahl der Auswertungen seit dem Aufstehen; Attribut `auswertungen` (Liste mit `markdown`) |
-| `sensor.diabetes_live_verlauf` | die letzten 40 Auswertungen (kurz) |
+| `sensor.diabetes_live_verlauf` | die letzten 40 Auswertungen, neueste zuerst, mit `titel`, `bewertung`, `symbol` und `inhalt` (Markdown ohne Überschrift, z. B. für aufklappbare `<details>` im Markdown-Karten-Verlauf) |
 | `sensor.diabetes_live_status` | Diagnose: letzter Lauf, erkannter Schlaf, Fehler |
 
 Große Attribute werden nicht in die Datenbank geschrieben. Jede neue Auswertung löst außerdem das Ereignis
