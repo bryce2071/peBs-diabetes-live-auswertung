@@ -27,7 +27,7 @@
  */
 
 (() => {
-  const VERSION = "1.4.0";
+  const VERSION = "1.4.1";
   const TYP = "diabetes-live-liste";
   const DOMAIN = "diabetes_live_auswertung";
   const MORGENBERICHT = "sensor.diabetes_live_morgenbericht"; // ändert sich, sobald ein neuer Tagesbericht da ist
@@ -406,7 +406,7 @@
       const allgemein = () => this._hilfe("allgemein", "Wichtig zu wissen", [
         "Ausgewertet werden die Daten des DBLG1-Systems, die peBs YourLoops alle 5 Minuten nach Home Assistant holt. Der Tag wird in Phasen zerlegt – Nacht, Morgen, Mahlzeiten, die Zeiten dazwischen und der Abend –, dazu kommt morgens der Tagesbericht für gestern.",
         "<b>Nur zur Auswertung</b>: keine Medizinprodukt-Software und keine Therapieempfehlungen. Die Tipps betreffen das Verhalten – Eingabe, Timing, Hypo-Behandlung, Sensorwechsel. Änderungen an Insulin oder an den DBLG1-Einstellungen werden nie vorgeschlagen; wiederkehrende Muster stehen als Frage fürs Diabetesteam da.",
-        "Schlaf und Aufstehen erkennt die Auswertung am Ladezustand des Handys (lädt = schläft); ohne Signal gelten die Ersatzzeiten aus den Optionen der Integration.",
+        "Schlaf und Aufstehen erkennt die Auswertung am Schlaf-Signal aus den Optionen – z. B. Ladezustand des Handys (lädt = schläft) oder ein Schalter, den Sleep as Android setzt; ohne Signal gelten die Ersatzzeiten. Eine ausgewertete Nacht bleibt danach, wie sie ist.",
         "Push-Nachrichten je nach Option: jede Auswertung, nur wenn auffällig, nur der Morgenbericht oder nie. Nachts kommt nichts – das bringt der Morgenbericht.",
       ]);
       if (c.quelle === "tagesberichte") {
@@ -419,7 +419,7 @@
       const e = String(c.entity || "");
       if (c.attribut === "nacht" || e.endsWith("_morgenbericht")) {
         return this._hilfe("nacht", titel, [
-          "Die Nacht wird nach dem Aufstehen ausgewertet – sobald das Handy nicht mehr lädt (10 Minuten bestätigt) oder morgens eine Mahlzeit eingegeben wird.",
+          "Die Nacht wird nach dem Aufstehen ausgewertet – sobald das Schlaf-Signal endet (Handy abgesteckt bzw. Tracking gestoppt, 10 Minuten bestätigt) oder morgens eine Mahlzeit eingegeben wird.",
           "Bewertet werden Zeit im Ziel, Unterzucker und Hochs, mit den 4 Stunden vor dem Schlafen als möglicher Ursache: letzte Mahlzeit, Korrekturen, aktives Insulin, Sensorwechsel. Auch ein Kompressionstief (Liegen auf dem Sensor) wird erkannt.",
           c.offen_nur_ohne ? "Die Nacht bleibt aufgeklappt, bis die erste Auswertung des Tages da ist." : "",
         ]);

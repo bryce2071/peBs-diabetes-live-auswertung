@@ -40,8 +40,14 @@ Morgenstunden · frischer Sensor.
 Am besten mit dem **Ladezustand des Handys** (Companion-App, `sensor.<handy>_battery_state`): Handy lädt = schläft.
 Schlafbeginn ist das Anstecken zwischen 18 und 5 Uhr (mindestens 30 Minuten, für die Nacht mindestens 3 Stunden),
 Aufstehen das Abstecken (10 Minuten bestätigt) oder eine Mahlzeiteneingabe am Morgen. Kurze Unterbrechungen bis
-15 Minuten zählen nicht. Auch die Schlaf-Konfidenz der Companion-App oder ein Schalter (`on` = schläft) gehen. Ohne
-Signal gelten die Ersatzzeiten aus den Optionen.
+15 Minuten zählen nicht. Auch die Schlaf-Konfidenz der Companion-App oder ein Schalter (`on` = schläft) gehen – z. B.
+ein `input_boolean`, den eine Automation mit Sleep as Android setzt (Schlaf-Tracking gestartet = an, gestoppt = aus).
+Ohne Signal gelten die Ersatzzeiten aus den Optionen.
+
+Eine ausgewertete Nacht bleibt, wie sie ist: Ein anderes Schlaf-Signal, eine Lücke im Verlauf oder später eintreffende
+Daten bestimmen sie nicht neu (sonst entstünden Nacht und Morgen doppelt). Ist der Verlauf des Signals gerade nicht
+lesbar, z. B. beim Neustart von Home Assistant, wird der Lauf ausgelassen. Einzelne Auswertungen lassen sich mit
+`diabetes_live_auswertung.entfernen` löschen.
 
 ## Voraussetzungen
 
@@ -141,6 +147,7 @@ Schnitt der Zeit im Ziel.
 | `diabetes_live_auswertung.auswerten` | Jetzt auswerten; `test_push: true` schickt die letzte Auswertung noch einmal als Push, `neu_berechnen: true` berechnet gestern und heute mit der aktuellen Logik neu (ohne Push). |
 | `diabetes_live_auswertung.auswertungen` | Alle gespeicherten Auswertungen eines Tages als Antwort (`datum`, Standard heute). |
 | `diabetes_live_auswertung.tagesberichte` | Die gespeicherten Tagesberichte als Antwort, neueste zuerst (`tage`: höchstens so viele, sonst alle). |
+| `diabetes_live_auswertung.entfernen` | Einzelne gespeicherte Auswertungen eines Tages löschen, z. B. eine doppelte (`datum`, `schluessel` aus der Antwort von `auswertungen`). Sie entsteht danach nicht wieder. |
 
 ## Daten
 

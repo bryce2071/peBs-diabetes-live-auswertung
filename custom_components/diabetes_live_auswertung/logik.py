@@ -37,7 +37,8 @@ STANDARD: dict[str, Any] = {
     "aufstehen_werktags": "06:30",  # nur wenn das Schlaf-Signal nichts liefert
     "aufstehen_wochenende": "08:00",
     "schlafenszeit": "23:30",
-    "spaetestens": "13:00",  # Morgenbericht spätestens um diese Zeit, auch wenn das Handy noch lädt
+    "spaetestens": "13:00",  # Morgenbericht spätestens um diese Zeit, auch wenn das Schlaf-Signal noch an ist
+    "schlaf_quelle": "Handy am Ladegerät",  # Name des Schlaf-Signals im Text („erkannt über …“)
 }
 
 BEWERTUNGEN = {1: "gut", 2: "ok", 3: "auffällig", 4: "kritisch"}
@@ -586,13 +587,24 @@ def nacht_finden(
     k: dict[str, Any],
     jetzt: dt.datetime,
     signal_da: bool,
+    fest: dict[str, Any] | None = None,
 ) -> dict[str, Any] | None:
     """Die Nacht, die am Morgen von ``datum`` endet: Schlafbeginn (bett) und Aufstehen (wach).
 
     Mit Schlaf-Signal: längster Lade-/Schlafabschnitt, der zwischen 18 und 5 Uhr beginnt und mindestens 3 Stunden
     dauert (Schlafbeginn schon nach 30 Minuten bekannt). Aufstehen = Ende des Abschnitts (10 Minuten bestätigt)
     oder eine Mahlzeiteneingabe nach 4:30 Uhr. Ohne Signal: feste Zeiten aus den Optionen.
+
+    ``fest``: die schon ausgewertete Nacht (bett, wach, quelle). Sie bleibt, wie sie war – auch wenn das
+    Schlaf-Signal inzwischen anders aussieht (anderes Signal eingestellt, Lücke im Verlauf, später eingetroffene
+    Daten). Sonst entstünden Nacht und Morgen ein zweites Mal mit anderen Zeiten.
     """
+    if fest:
+        f_bett, f_wach = zeit(fest.get("bett")), zeit(fest.get("wach"))
+        if f_bett and f_wach and f_wach > f_bett:
+            return {"bett": f_bett, "wach": f_wach, "quelle": fest.get("quelle") or "gespeichert",
+                    "sicher": bool(fest.get("sicher", True))}
+    signal_name = k.get("schlaf_quelle") or STANDARD["schlaf_quelle"]
     fenster_a = _mitternacht(datum, tz) - dt.timedelta(hours=6)  # 18 Uhr am Vortag
     fenster_b = _mitternacht(datum, tz) + dt.timedelta(hours=5)
     spaetestens = _um(datum, k.get("spaetestens"), STANDARD["spaetestens"], tz)
@@ -616,14 +628,14 @@ def nacht_finden(
     if kandidaten:
         iv = max(kandidaten, key=lambda x: x["bis"] - x["beginn"])
         bett = iv["beginn"]
-        # Noch etwas eingegeben, nachdem das Handy angesteckt wurde (vor 3 Uhr)? Dann später ins Bett.
+        # Noch etwas eingegeben, nachdem das Schlaf-Signal anging (vor 3 Uhr)? Dann später ins Bett.
         grenze = min(bett + dt.timedelta(hours=4), _mitternacht(datum, tz) + dt.timedelta(hours=3))
         spaeter = [m["_t"] for m in d.liste("mahlzeit") if bett < m["_t"] < grenze]
         spaeter += [x["_t"] for x in d.liste("bolus") if str(x.get("art")) == "manual" and bett < x["_t"] < grenze]
         if spaeter:
             bett = max(spaeter) + dt.timedelta(minutes=20)
         wach = None
-        quelle = "Handy am Ladegerät"
+        quelle = signal_name
         if not iv["offen"] and jetzt >= iv["ende"] + dt.timedelta(minutes=10):
             wach = iv["ende"]
         fruehstueck = [m["_t"] for m in d.liste("mahlzeit") if max(morgens_ab, bett) <= m["_t"] < (wach or jetzt)]
@@ -633,7 +645,8 @@ def nacht_finden(
                 quelle = "erste Mahlzeiteneingabe"
         if wach is None and jetzt >= spaetestens:
             wach = spaetestens
-            quelle = "spätestens-Zeit (Handy lädt noch)"
+            noch = "Handy lädt noch" if signal_name == STANDARD["schlaf_quelle"] else "Schlaf-Signal noch an"
+            quelle = f"spätestens-Zeit ({noch})"
         if wach is not None and wach <= bett:
             wach = None
         return {"bett": bett, "wach": wach, "quelle": quelle, "sicher": True}
@@ -642,7 +655,7 @@ def nacht_finden(
     if bett.hour < 12:  # Schlafenszeit nach Mitternacht
         bett += dt.timedelta(days=1)
     if signal_da and jetzt < fenster_b:
-        return None  # das Handy könnte noch angesteckt werden – feste Zeiten erst ab 5 Uhr
+        return None  # das Schlaf-Signal könnte noch angehen – feste Zeiten erst ab 5 Uhr
     if jetzt < bett + dt.timedelta(minutes=30):
         return None
     fruehstueck = [m["_t"] for m in d.liste("mahlzeit") if morgens_ab <= m["_t"] < feste_wach]
@@ -1497,23 +1510,34 @@ def lauf(
     gmi: float | None = None,
     gmi_vorher: float | None = None,
     tage_vorher: list[dict[str, Any]] | None = None,
+    feste_naechte: dict[str, dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Ein Durchlauf: laufende Phase und neue, fertige Auswertungen (noch nicht in ``gemeldet``).
 
     ``gespeicherte_phasen`` (Datum → Auswertungen) braucht der Tagesbericht für die Phasen von gestern.
+    ``feste_naechte`` (Datum des Aufstehens → bett/wach/quelle) sind die schon ausgewerteten Nächte; sie werden
+    nicht neu bestimmt. Nächte, die in diesem Lauf fertig wurden, stehen in ``naechte_neu`` zum Speichern.
     """
     k = {**STANDARD, **{x: y for x, y in (konfig or {}).items() if y not in (None, "")}}
     tz = ZoneInfo(zone)
     if gemeldet is None:
         gemeldet = set()
+    fest = feste_naechte or {}
     d = Daten(eintraege)
     intervalle = schlaf_intervalle(signal or [], jetzt)
     signal_da = bool(signal)
     heute = jetzt.astimezone(tz).date()
     gestern = heute - dt.timedelta(days=1)
-    nacht_heute = nacht_finden(heute, intervalle, d, tz, k, jetzt, signal_da)
-    nacht_gestern = nacht_finden(gestern, intervalle, d, tz, k, jetzt, signal_da)
-    nacht_morgen = nacht_finden(heute + dt.timedelta(days=1), intervalle, d, tz, k, jetzt, signal_da)
+    morgen_datum = heute + dt.timedelta(days=1)
+    nacht_heute = nacht_finden(heute, intervalle, d, tz, k, jetzt, signal_da, fest.get(heute.isoformat()))
+    nacht_gestern = nacht_finden(gestern, intervalle, d, tz, k, jetzt, signal_da, fest.get(gestern.isoformat()))
+    nacht_morgen = nacht_finden(morgen_datum, intervalle, d, tz, k, jetzt, signal_da, fest.get(morgen_datum.isoformat()))
+    naechte_neu = {
+        datum.isoformat(): {"bett": iso(n["bett"]), "wach": iso(n["wach"]), "quelle": n.get("quelle"),
+                            "sicher": bool(n.get("sicher"))}
+        for datum, n in ((gestern, nacht_gestern), (heute, nacht_heute))
+        if n and n.get("wach") and n["wach"] <= jetzt and datum.isoformat() not in fest
+    }
     neu: list[dict[str, Any]] = []
     alle_phasen: list[dict[str, Any]] = []
 
@@ -1567,4 +1591,5 @@ def lauf(
         "letzte_nacht": _serialisierbar(nacht_heute) if nacht_heute else None,
         "heute_nacht": _serialisierbar(nacht_morgen) if nacht_morgen else None,
     }
-    return {"live": jetzt_live, "neu": neu, "morgenbericht": morgen, "schlaf": schlaf, "gemeldet": gemeldet}
+    return {"live": jetzt_live, "neu": neu, "morgenbericht": morgen, "schlaf": schlaf, "gemeldet": gemeldet,
+            "naechte_neu": naechte_neu}

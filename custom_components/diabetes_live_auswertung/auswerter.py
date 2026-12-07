@@ -64,6 +64,18 @@ def schlaf_signal_vorschlag(hass: HomeAssistant, ziele: list[str]) -> str:
     return ""
 
 
+def schlaf_quelle_text(hass: HomeAssistant, eid: str) -> str:
+    """So heißt das Schlaf-Signal im Text der Nacht („erkannt über …“)."""
+    if not eid:
+        return ""
+    if eid.endswith(("_battery_state", "_is_charging")):
+        return "Handy am Ladegerät"
+    if eid.endswith("_sleep_confidence"):
+        return "Schlaf-Konfidenz der Companion-App"
+    zustand = hass.states.get(eid)
+    return (zustand.name if zustand is not None else "") or eid
+
+
 class Auswerter:
     """Hält den Zustand der Integration und führt die Läufe aus."""
 
@@ -179,8 +191,26 @@ class Auswerter:
         z["gemeldet"] = {k: v for k, v in (z.get("gemeldet") or {}).items() if v not in tage}
         z["historie"] = [h for h in z.get("historie") or [] if h.get("datum") not in tage]
         z["tage"] = [t for t in z.get("tage") or [] if t.get("datum") not in tage]
+        z["naechte"] = {k: v for k, v in (z.get("naechte") or {}).items() if k not in tage}
+
+    async def async_entfernen(self, datum: str, schluessel: list[str]) -> dict[str, Any]:
+        """Einzelne gespeicherte Auswertungen eines Tages löschen (z. B. doppelte).
+
+        Der Schlüssel bleibt als gemeldet vermerkt, damit dieselbe Auswertung nicht wieder entsteht.
+        """
+        weg = set(schluessel)
+        async with self._sperre:
+            anzahl = await self.hass.async_add_executor_job(speicher.tag_entfernen, self.ordner, datum, weg)
+            z = self.zustand
+            z["historie"] = [h for h in z.get("historie") or [] if h.get("schluessel") not in weg]
+            await self.hass.async_add_executor_job(speicher.schreiben, self.ordner, "zustand.json", z)
+            self._tb_cache.pop(datum, None)
+            await self._anzeige_aus_dateien()
+        return {"datum": datum, "entfernt": anzahl}
 
     async def _lauf(self, grund: str, still: bool = False) -> dict[str, Any]:
+        if self.hass.is_stopping:
+            return {"ergebnis": "wartet"}  # beim Herunterfahren ist der Recorder schon weg – nichts auswerten
         if not self.hass.services.has_service(YOURLOOPS, "daten"):
             self._status("wartet", fehler="peBs YourLoops (ab Version 3.1.0) fehlt oder ist noch nicht geladen")
             return {"ergebnis": "wartet"}
@@ -193,6 +223,9 @@ class Auswerter:
             return {"ergebnis": "leer"}
         jetzt = dt_util.utcnow()
         signal = await self._signal_verlauf(jetzt - dt.timedelta(hours=DATEN_STUNDEN + 2), jetzt)
+        if signal is None:
+            self._status("wartet", fehler="Verlauf des Schlaf-Signals gerade nicht lesbar – nächster Versuch beim nächsten Lauf")
+            return {"ergebnis": "wartet"}
         heute = dt_util.now().date()
         gestern = heute - dt.timedelta(days=1)
         gespeichert = {}
@@ -208,6 +241,8 @@ class Auswerter:
         gmi_vorher = gmi_werte.get((gestern - dt.timedelta(days=1)).isoformat())
         tage_vorher = [t for t in (self.zustand.get("tage") or []) if t.get("datum") != gestern.isoformat()][-7:]
         konfig = {k: self.opt.get(k) for k in KONFIG_SCHLUESSEL}
+        konfig["schlaf_quelle"] = schlaf_quelle_text(self.hass, self.signal_entity)
+        naechte = dict(self.zustand.get("naechte") or {})
         erg = await self.hass.async_add_executor_job(
             partial(
                 logik.lauf,
@@ -222,13 +257,21 @@ class Auswerter:
                 gmi,
                 gmi_vorher,
                 tage_vorher,
+                naechte,
             )
         )
         self.live = erg["live"]
         self.schlaf = erg["schlaf"]
+        naechte_neu = erg.get("naechte_neu") or {}
+        if naechte_neu:
+            # Ausgewertete Nächte festhalten: Später bestimmt sie kein anderes oder lückenhaftes Signal mehr neu.
+            grenze = (heute - dt.timedelta(days=HISTORIE_TAGE)).isoformat()
+            self.zustand["naechte"] = {d: n for d, n in {**naechte, **naechte_neu}.items() if d >= grenze}
         neu = erg["neu"]
         if neu:
-            await self._neu_verarbeiten(neu, jetzt, still)
+            await self._neu_verarbeiten(neu, jetzt, still)  # schreibt zustand.json mit
+        elif naechte_neu:
+            await self.hass.async_add_executor_job(speicher.schreiben, self.ordner, "zustand.json", self.zustand)
         self._status(
             "ok",
             fehler=None,
@@ -244,29 +287,36 @@ class Auswerter:
         async_dispatcher_send(self.hass, SIGNAL_LIVE)
         return {"ergebnis": "ok", "neu": [e["titel"] for e in neu], "live": self.live}
 
-    async def _signal_verlauf(self, start: dt.datetime, ende: dt.datetime) -> list[tuple[dt.datetime, str]]:
-        """Verlauf des Schlaf-Signals (z. B. Ladezustand des Handys) aus dem Recorder."""
+    async def _signal_verlauf(self, start: dt.datetime, ende: dt.datetime) -> list[tuple[dt.datetime, str]] | None:
+        """Verlauf des Schlaf-Signals (z. B. Ladezustand des Handys) aus dem Recorder.
+
+        ``None``, wenn der Recorder da ist, die Abfrage aber scheitert (z. B. beim Herunterfahren): Dann lieber
+        diesen Lauf auslassen – mit nur dem aktuellen Zustand fiele die Nacht auf die Ersatzzeiten, und Nacht und
+        Morgen entstünden doppelt. Ohne Recorder zählt nur der aktuelle Zustand.
+        """
         eid = self.signal_entity
         if not eid:
             return []
         liste: list[tuple[dt.datetime, str]] = []
-        try:
-            from homeassistant.components.recorder import get_instance, history  # noqa: PLC0415
+        if "recorder" in self.hass.config.components:
+            try:
+                from homeassistant.components.recorder import get_instance, history  # noqa: PLC0415
 
-            erg = await get_instance(self.hass).async_add_executor_job(
-                partial(
-                    history.state_changes_during_period,
-                    self.hass,
-                    start,
-                    ende,
-                    eid,
-                    no_attributes=True,
-                    include_start_time_state=True,
+                erg = await get_instance(self.hass).async_add_executor_job(
+                    partial(
+                        history.state_changes_during_period,
+                        self.hass,
+                        start,
+                        ende,
+                        eid,
+                        no_attributes=True,
+                        include_start_time_state=True,
+                    )
                 )
-            )
-            liste = [(s.last_changed, s.state) for s in erg.get(eid, [])]
-        except Exception as err:  # noqa: BLE001 – ohne Recorder: nur der aktuelle Zustand
-            _LOGGER.debug("Diabetes-Live-Auswertung: Verlauf von %s nicht lesbar: %s", eid, err)
+                liste = [(s.last_changed, s.state) for s in erg.get(eid, [])]
+            except Exception as err:  # noqa: BLE001
+                _LOGGER.debug("Diabetes-Live-Auswertung: Verlauf von %s nicht lesbar: %s", eid, err)
+                return None
         jetzt = self.hass.states.get(eid)
         if jetzt is not None:
             liste.append((jetzt.last_changed, jetzt.state))
