@@ -14,6 +14,7 @@
  *   offen: neueste                           # neueste | keine
  *   offen_nur_ohne: sensor.diabetes_live_heute     # neueste nur offen, solange diese Entität nichts hat
  *   leer: "Noch keine Auswertungen gespeichert."
+ *   hilfe: false                             # ohne zugeklappte Erklärung (true = auch „Wichtig zu wissen“)
  *
  * Alle gespeicherten Tagesberichte (Liste der Tage):
  *   type: custom:diabetes-live-liste
@@ -26,7 +27,7 @@
  */
 
 (() => {
-  const VERSION = "1.3.0";
+  const VERSION = "1.4.0";
   const TYP = "diabetes-live-liste";
   const DOMAIN = "diabetes_live_auswertung";
   const MORGENBERICHT = "sensor.diabetes_live_morgenbericht"; // ändert sich, sobald ein neuer Tagesbericht da ist
@@ -204,6 +205,15 @@
     .monat-inhalt { padding: 0 0 6px 14px; }
     .inhalt { padding: 4px 0 18px; }
     .roh { white-space: pre-wrap; }
+    details.pebs-hilfe { border: 1px dashed var(--divider-color); border-radius: 10px; padding: 2px 10px 6px; margin: 0 0 8px; }
+    details.pebs-hilfe > summary { color: var(--primary-color); font-size: .92em; gap: 6px; }
+    details.pebs-hilfe > summary ha-icon { --mdc-icon-size: 18px; flex: none; }
+    details.pebs-hilfe .pebs-hilfe-pfeil { margin-left: auto; transition: transform .2s; }
+    details.pebs-hilfe[open] .pebs-hilfe-pfeil { transform: rotate(180deg); }
+    .pebs-hilfe-text { font-size: .9em; line-height: 1.45; padding-top: 4px; }
+    .pebs-hilfe-text ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 5px; }
+    .pebs-hilfe-text p { margin: 6px 0 0; }
+    .pebs-hilfe-text b { font-weight: 600; }
   `;
 
   if (typeof HTMLElement === "undefined" || typeof customElements === "undefined" || customElements.get(TYP)) {
@@ -339,7 +349,7 @@
       this._anzahl = r.liste.length;
       this._eintraege = new Map(r.liste.map((e) => [schluessel(e), e]));
 
-      let html = `<style>${STIL}</style><ha-card>`;
+      let html = `<style>${STIL}</style><ha-card>${this._hilfenHtml()}`;
       if (r.laedt) {
         html += `<div class="hinweis">Tagesberichte werden geladen …</div>`;
       } else if (r.fehler) {
@@ -368,6 +378,68 @@
           if (d.open) this._inhalt(d);
         }
       }
+    }
+
+    /* Zugeklappte Erklärung; ob offen oder zu, bleibt beim Neuzeichnen erhalten. Leere Punkte (false, "") fallen weg. */
+    _hilfe(key, titel, punkte, nachsatz = "") {
+      if (!this._hilfeOffen) {
+        this._hilfeOffen = new Set();
+        const wurzel = this.shadowRoot || this;
+        // Der Klick merkt den neuen Zustand sofort (falls gleich neu gezeichnet wird), „toggle“ gleicht danach ab.
+        wurzel.addEventListener("click", (ev) => {
+          const d = ev.target.closest ? ev.target.closest("summary")?.parentElement : null;
+          if (d?.dataset?.hilfe) { if (d.open) this._hilfeOffen.delete(d.dataset.hilfe); else this._hilfeOffen.add(d.dataset.hilfe); }
+        }, true);
+        wurzel.addEventListener("toggle", (ev) => {
+          const d = ev.target;
+          if (d?.dataset?.hilfe) { if (d.open) this._hilfeOffen.add(d.dataset.hilfe); else this._hilfeOffen.delete(d.dataset.hilfe); }
+        }, true);
+      }
+      return `<details class="pebs-hilfe" data-hilfe="${key}"${this._hilfeOffen.has(key) ? " open" : ""}><summary><ha-icon icon="mdi:help-circle-outline"></ha-icon><span>${titel}</span><ha-icon class="pebs-hilfe-pfeil" icon="mdi:chevron-down"></ha-icon></summary><div class="pebs-hilfe-text"><ul>${punkte.filter(Boolean).map((p) => `<li>${p}</li>`).join("")}</ul>${nachsatz ? `<p>${nachsatz}</p>` : ""}</div></details>`;
+    }
+
+    /* Welche Erklärung zu dieser Liste passt: hilfe: false schaltet sie ab, hilfe: true zeigt „Wichtig zu wissen“ immer. */
+    _hilfenHtml() {
+      const c = this._cfg;
+      if (c.hilfe === false) return "";
+      const titel = "So funktioniert's";
+      const allgemein = () => this._hilfe("allgemein", "Wichtig zu wissen", [
+        "Ausgewertet werden die Daten des DBLG1-Systems, die peBs YourLoops alle 5 Minuten nach Home Assistant holt. Der Tag wird in Phasen zerlegt – Nacht, Morgen, Mahlzeiten, die Zeiten dazwischen und der Abend –, dazu kommt morgens der Tagesbericht für gestern.",
+        "<b>Nur zur Auswertung</b>: keine Medizinprodukt-Software und keine Therapieempfehlungen. Die Tipps betreffen das Verhalten – Eingabe, Timing, Hypo-Behandlung, Sensorwechsel. Änderungen an Insulin oder an den DBLG1-Einstellungen werden nie vorgeschlagen; wiederkehrende Muster stehen als Frage fürs Diabetesteam da.",
+        "Schlaf und Aufstehen erkennt die Auswertung am Ladezustand des Handys (lädt = schläft); ohne Signal gelten die Ersatzzeiten aus den Optionen der Integration.",
+        "Push-Nachrichten je nach Option: jede Auswertung, nur wenn auffällig, nur der Morgenbericht oder nie. Nachts kommt nichts – das bringt der Morgenbericht.",
+      ]);
+      if (c.quelle === "tagesberichte") {
+        return this._hilfe("tagesberichte", titel, [
+          "Jeder Tagesbericht wertet einen Tag von 0 bis 24 Uhr aus – an den Zielen des internationalen Konsens: über 70 % im Zielbereich 70–180, unter 4 % unter 70, unter 1 % unter 54, unter 5 % über 250 und eine Schwankung (CV) von höchstens 36 %.",
+          "Dazu kommen Insulin (Basal, Mahlzeiten, automatische Korrekturen und von Hand), Kohlenhydrate, die Phasen des Tages, die größten Hebel und der GMI der letzten 14 Tage.",
+          c.nach_monaten ? `Die letzten ${esc(c.oben)} Tage stehen einzeln, ältere je Monat zum Aufklappen.` : "",
+        ]);
+      }
+      const e = String(c.entity || "");
+      if (c.attribut === "nacht" || e.endsWith("_morgenbericht")) {
+        return this._hilfe("nacht", titel, [
+          "Die Nacht wird nach dem Aufstehen ausgewertet – sobald das Handy nicht mehr lädt (10 Minuten bestätigt) oder morgens eine Mahlzeit eingegeben wird.",
+          "Bewertet werden Zeit im Ziel, Unterzucker und Hochs, mit den 4 Stunden vor dem Schlafen als möglicher Ursache: letzte Mahlzeit, Korrekturen, aktives Insulin, Sensorwechsel. Auch ein Kompressionstief (Liegen auf dem Sensor) wird erkannt.",
+          c.offen_nur_ohne ? "Die Nacht bleibt aufgeklappt, bis die erste Auswertung des Tages da ist." : "",
+        ]);
+      }
+      if (e.endsWith("_verlauf")) {
+        return this._hilfe("verlauf", titel, [
+          "Die letzten 40 Auswertungen, neueste zuerst" + (c.nach_tagen ? " und nach Tagen geordnet: Tagesbericht oben, Nacht unten." : "."),
+          "Antippen klappt eine Auswertung auf oder zu; aufgeklappte bleiben offen, auch wenn neue dazukommen.",
+          "Jede Auswertung zeigt Verlauf, Bewertung, erkannte Ursachen und Tipps.",
+        ]);
+      }
+      if (e.endsWith("_heute") || c.hilfe === true) {
+        return allgemein() + this._hilfe("heute", titel, [
+          "Hier stehen die Auswertungen seit dem Aufstehen, die neueste oben aufgeklappt. Antippen klappt eine auf oder zu; aufgeklappte bleiben offen, auch wenn neue dazukommen.",
+          "Eine Mahlzeit wird 4 Stunden danach ausgewertet oder sobald die nächste beginnt: Wert beim Essen und Trend, Spitze, Zeit bis wieder unter 140, Unterzucker danach, Bolus. Mahlzeiten ohne Eingabe erkennt die Auswertung am schnellen Anstieg (mindestens 60 mg/dL in 45 Minuten).",
+          "Jede Auswertung hat Verlauf, Bewertung, erkannte Ursachen – etwa Mahlzeit spät eingegeben, Bolus von Hand gekürzt, Anstieg nach Hypo-KH, Sensorwechsel – und Tipps.",
+          "Korrekturen von Hand stehen mit Uhrzeit, Menge, Wert und dem Verlauf danach; folgt ein Unterzucker, wird er dem Bolus zugeordnet.",
+        ]);
+      }
+      return "";
     }
 
     _auswertungenHtml(liste, neuesteOffen, heute, tz, mitKopf) {
