@@ -429,6 +429,7 @@
           "Die letzten 40 Auswertungen, neueste zuerst" + (c.nach_tagen ? " und nach Tagen geordnet: Tagesbericht oben, Nacht unten." : "."),
           "Antippen klappt eine Auswertung auf oder zu; aufgeklappte bleiben offen, auch wenn neue dazukommen.",
           "Jede Auswertung zeigt Verlauf, Bewertung, erkannte Ursachen und Tipps.",
+          "Steht eine Auswertung doppelt da, lässt sie sich mit dem Dienst „Auswertung löschen“ (diabetes_live_auswertung.entfernen) entfernen – den Schlüssel liefert „Auswertungen eines Tages“. Sie entsteht danach nicht wieder.",
         ]);
       }
       if (e.endsWith("_heute") || c.hilfe === true) {
