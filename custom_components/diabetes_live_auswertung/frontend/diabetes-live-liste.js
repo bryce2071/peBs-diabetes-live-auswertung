@@ -27,10 +27,11 @@
  */
 
 (() => {
-  const VERSION = "1.4.1";
+  const VERSION = "1.4.2";
   const TYP = "diabetes-live-liste";
   const DOMAIN = "diabetes_live_auswertung";
   const MORGENBERICHT = "sensor.diabetes_live_morgenbericht"; // ändert sich, sobald ein neuer Tagesbericht da ist
+  const STATUS = "sensor.diabetes_live_status"; // Attribut schlaf_signal: das eingestellte Schlaf-Signal
   const WOCHENTAGE = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
   const MONATE = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober",
     "November", "Dezember"];
@@ -398,15 +399,26 @@
       return `<details class="pebs-hilfe" data-hilfe="${key}"${this._hilfeOffen.has(key) ? " open" : ""}><summary><ha-icon icon="mdi:help-circle-outline"></ha-icon><span>${titel}</span><ha-icon class="pebs-hilfe-pfeil" icon="mdi:chevron-down"></ha-icon></summary><div class="pebs-hilfe-text"><ul>${punkte.filter(Boolean).map((p) => `<li>${p}</li>`).join("")}</ul>${nachsatz ? `<p>${nachsatz}</p>` : ""}</div></details>`;
     }
 
+    /* Name des eingestellten Schlaf-Signals (aus dem Status-Sensor) für die Erklärungen; leer, wenn keins da ist. */
+    _signalName() {
+      const eid = this._hass?.states?.[STATUS]?.attributes?.schlaf_signal;
+      if (!eid || String(eid).startsWith("keins")) return "";
+      return this._hass.states[eid]?.attributes?.friendly_name || eid;
+    }
+
     /* Welche Erklärung zu dieser Liste passt: hilfe: false schaltet sie ab, hilfe: true zeigt „Wichtig zu wissen“ immer. */
     _hilfenHtml() {
       const c = this._cfg;
       if (c.hilfe === false) return "";
       const titel = "So funktioniert's";
+      const signal = this._signalName();
+      const derzeit = signal ? ` (eingestellt: <b>${esc(signal)}</b>)` : "";
       const allgemein = () => this._hilfe("allgemein", "Wichtig zu wissen", [
         "Ausgewertet werden die Daten des DBLG1-Systems, die peBs YourLoops alle 5 Minuten nach Home Assistant holt. Der Tag wird in Phasen zerlegt – Nacht, Morgen, Mahlzeiten, die Zeiten dazwischen und der Abend –, dazu kommt morgens der Tagesbericht für gestern.",
         "<b>Nur zur Auswertung</b>: keine Medizinprodukt-Software und keine Therapieempfehlungen. Die Tipps betreffen das Verhalten – Eingabe, Timing, Hypo-Behandlung, Sensorwechsel. Änderungen an Insulin oder an den DBLG1-Einstellungen werden nie vorgeschlagen; wiederkehrende Muster stehen als Frage fürs Diabetesteam da.",
-        "Schlaf und Aufstehen erkennt die Auswertung am Schlaf-Signal aus den Optionen – z. B. Ladezustand des Handys (lädt = schläft) oder ein Schalter, den Sleep as Android setzt; ohne Signal gelten die Ersatzzeiten. Eine ausgewertete Nacht bleibt danach, wie sie ist.",
+        `Schlaf und Aufstehen erkennt die Auswertung am Schlaf-Signal aus den Optionen${derzeit}: z. B. Ladezustand des Handys (lädt = schläft) oder ein Schalter, den Sleep as Android über eine Automation setzt (Tracking gestartet = an, gestoppt = aus). Ohne Signal gelten die Ersatzzeiten aus den Optionen.`,
+        "Endet das Signal morgens nicht – etwa weil das Tracking mit einem anderen Wecker einfach weiterläuft –, gilt die erste Mahlzeiteneingabe als Aufstehen, spätestens die Zeit „Morgenbericht spätestens“ (Standard 13 Uhr). Deshalb das Tracking morgens stoppen.",
+        "Eine ausgewertete Nacht bleibt, wie sie ist – auch wenn später ein anderes Schlaf-Signal eingestellt wird oder der Verlauf eine Lücke hat. Während Home Assistant neu startet, wird nicht ausgewertet.",
         "Push-Nachrichten je nach Option: jede Auswertung, nur wenn auffällig, nur der Morgenbericht oder nie. Nachts kommt nichts – das bringt der Morgenbericht.",
       ]);
       if (c.quelle === "tagesberichte") {
@@ -419,8 +431,10 @@
       const e = String(c.entity || "");
       if (c.attribut === "nacht" || e.endsWith("_morgenbericht")) {
         return this._hilfe("nacht", titel, [
-          "Die Nacht wird nach dem Aufstehen ausgewertet – sobald das Schlaf-Signal endet (Handy abgesteckt bzw. Tracking gestoppt, 10 Minuten bestätigt) oder morgens eine Mahlzeit eingegeben wird.",
+          "Die Nacht wird nach dem Aufstehen ausgewertet – sobald das Schlaf-Signal endet (Handy abgesteckt bzw. Tracking gestoppt, 10 Minuten bestätigt) oder morgens eine Mahlzeit eingegeben wird, spätestens zur Zeit „Morgenbericht spätestens“.",
+          `„Erkannt über“ sagt, woher Schlafbeginn und Aufstehen stammen: vom Schlaf-Signal${derzeit}, von der ersten Mahlzeiteneingabe, von der spätestens-Zeit oder von den Ersatzzeiten.`,
           "Bewertet werden Zeit im Ziel, Unterzucker und Hochs, mit den 4 Stunden vor dem Schlafen als möglicher Ursache: letzte Mahlzeit, Korrekturen, aktives Insulin, Sensorwechsel. Auch ein Kompressionstief (Liegen auf dem Sensor) wird erkannt.",
+          "Einmal ausgewertet, bleibt die Nacht fest: Ein anderes Schlaf-Signal oder ein Neustart von Home Assistant rechnet sie nicht neu.",
           c.offen_nur_ohne ? "Die Nacht bleibt aufgeklappt, bis die erste Auswertung des Tages da ist." : "",
         ]);
       }
@@ -434,7 +448,7 @@
       }
       if (e.endsWith("_heute") || c.hilfe === true) {
         return allgemein() + this._hilfe("heute", titel, [
-          "Hier stehen die Auswertungen seit dem Aufstehen, die neueste oben aufgeklappt. Antippen klappt eine auf oder zu; aufgeklappte bleiben offen, auch wenn neue dazukommen.",
+          "Hier stehen die Auswertungen seit dem Aufstehen (Ende der Nacht laut Schlaf-Signal), die neueste oben aufgeklappt. Antippen klappt eine auf oder zu; aufgeklappte bleiben offen, auch wenn neue dazukommen.",
           "Eine Mahlzeit wird 4 Stunden danach ausgewertet oder sobald die nächste beginnt: Wert beim Essen und Trend, Spitze, Zeit bis wieder unter 140, Unterzucker danach, Bolus. Mahlzeiten ohne Eingabe erkennt die Auswertung am schnellen Anstieg (mindestens 60 mg/dL in 45 Minuten).",
           "Jede Auswertung hat Verlauf, Bewertung, erkannte Ursachen – etwa Mahlzeit spät eingegeben, Bolus von Hand gekürzt, Anstieg nach Hypo-KH, Sensorwechsel – und Tipps.",
           "Korrekturen von Hand stehen mit Uhrzeit, Menge, Wert und dem Verlauf danach; folgt ein Unterzucker, wird er dem Bolus zugeordnet.",
