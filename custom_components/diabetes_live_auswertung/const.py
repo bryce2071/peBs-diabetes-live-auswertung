@@ -5,7 +5,7 @@ from __future__ import annotations
 DOMAIN = "diabetes_live_auswertung"
 NAME = "peBs Diabetes-Live-Auswertung"
 GERAET = "Diabetes-Live-Auswertung"
-VERSION = "1.4.1"
+VERSION = "1.4.2"
 REPO = "https://github.com/bryce2071/peBs-diabetes-live-auswertung"
 
 # Karte „diabetes-live-liste“ (wird von der Integration ausgeliefert und auf allen Dashboards geladen)
