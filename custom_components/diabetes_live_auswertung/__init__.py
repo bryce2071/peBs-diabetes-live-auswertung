@@ -39,6 +39,9 @@ SCHEMA_AUSWERTEN = vol.Schema(
 )
 SCHEMA_AUSWERTUNGEN = vol.Schema({vol.Optional("datum"): cv.date})
 SCHEMA_TAGESBERICHTE = vol.Schema({vol.Optional("tage"): vol.All(vol.Coerce(int), vol.Range(min=1, max=3660))})
+SCHEMA_ENTFERNEN = vol.Schema(
+    {vol.Required("datum"): cv.date, vol.Required("schluessel"): vol.All(cv.ensure_list, [cv.string])}
+)
 
 
 def _auswerter(hass: HomeAssistant) -> Auswerter:
@@ -66,6 +69,10 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         liste = await _auswerter(hass).async_tagesberichte(call.data.get("tage"))
         return {"anzahl": len(liste), "tagesberichte": [logik.anzeige(e, mit_markdown=False) for e in liste]}
 
+    async def _entfernen(call: ServiceCall) -> ServiceResponse:
+        datum: dt.date = call.data["datum"]
+        return await _auswerter(hass).async_entfernen(datum.isoformat(), call.data["schluessel"])
+
     hass.services.async_register(
         DOMAIN, "auswerten", _auswerten, schema=SCHEMA_AUSWERTEN, supports_response=SupportsResponse.OPTIONAL
     )
@@ -74,6 +81,9 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     )
     hass.services.async_register(
         DOMAIN, "auswertungen", _auswertungen, schema=SCHEMA_AUSWERTUNGEN, supports_response=SupportsResponse.ONLY
+    )
+    hass.services.async_register(
+        DOMAIN, "entfernen", _entfernen, schema=SCHEMA_ENTFERNEN, supports_response=SupportsResponse.OPTIONAL
     )
     return True
 

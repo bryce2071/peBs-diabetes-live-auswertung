@@ -19,11 +19,11 @@
           "benachrichtigen": "Handys, die eine Push-Nachricht bekommen (Companion-App, notify.mobile_app_…).",
           "push": "Jede Auswertung: Morgenbericht, jede Mahlzeit und der Abend; Zeiten dazwischen nur, wenn etwas auffällig war. Nachts wird nichts geschickt – das kommt mit dem Morgenbericht.",
           "dashboard": "Dashboard-Seite, die beim Antippen der Push-Nachricht aufgeht, z. B. /dashboard-diabetes-live/live.",
-          "schlaf_signal": "Daran wird erkannt, wann du schläfst: Ladezustand des Handys (lädt = schläft), Schlaf-Konfidenz der Companion-App oder ein Schalter. Leer = nur feste Zeiten.",
-          "aufstehen_werktags": "Nur wenn das Schlaf-Signal nichts liefert (Handy nachts nicht geladen).",
+          "schlaf_signal": "Daran wird erkannt, wann du schläfst: Ladezustand des Handys (lädt = schläft), Schlaf-Konfidenz der Companion-App oder ein Schalter (an = schläft, z. B. von Sleep as Android über eine Automation gesetzt). Leer = nur feste Zeiten.",
+          "aufstehen_werktags": "Nur wenn das Schlaf-Signal nichts liefert (z. B. Handy nachts nicht geladen).",
           "aufstehen_wochenende": "Nur wenn das Schlaf-Signal nichts liefert.",
           "schlafenszeit": "Nur wenn das Schlaf-Signal nichts liefert.",
-          "spaetestens": "Lädt das Handy dann noch, kommt der Morgenbericht trotzdem.",
+          "spaetestens": "Meldet das Schlaf-Signal dann noch Schlaf (z. B. Handy lädt noch), kommt der Morgenbericht trotzdem.",
           "gmi_sensor": "Geschätzter HbA1c aus 14 Tagen für den Tagesbericht (Standard: sensor.yourloops_gmi_14_tage)."
         }
       }
@@ -52,11 +52,11 @@
           "benachrichtigen": "Handys, die eine Push-Nachricht bekommen (Companion-App, notify.mobile_app_…).",
           "push": "Jede Auswertung: Morgenbericht, jede Mahlzeit und der Abend; Zeiten dazwischen nur, wenn etwas auffällig war. Nachts wird nichts geschickt – das kommt mit dem Morgenbericht.",
           "dashboard": "Dashboard-Seite, die beim Antippen der Push-Nachricht aufgeht, z. B. /dashboard-diabetes-live/live.",
-          "schlaf_signal": "Daran wird erkannt, wann du schläfst: Ladezustand des Handys (lädt = schläft), Schlaf-Konfidenz der Companion-App oder ein Schalter. Leer = nur feste Zeiten.",
-          "aufstehen_werktags": "Nur wenn das Schlaf-Signal nichts liefert (Handy nachts nicht geladen).",
+          "schlaf_signal": "Daran wird erkannt, wann du schläfst: Ladezustand des Handys (lädt = schläft), Schlaf-Konfidenz der Companion-App oder ein Schalter (an = schläft, z. B. von Sleep as Android über eine Automation gesetzt). Leer = nur feste Zeiten.",
+          "aufstehen_werktags": "Nur wenn das Schlaf-Signal nichts liefert (z. B. Handy nachts nicht geladen).",
           "aufstehen_wochenende": "Nur wenn das Schlaf-Signal nichts liefert.",
           "schlafenszeit": "Nur wenn das Schlaf-Signal nichts liefert.",
-          "spaetestens": "Lädt das Handy dann noch, kommt der Morgenbericht trotzdem.",
+          "spaetestens": "Meldet das Schlaf-Signal dann noch Schlaf (z. B. Handy lädt noch), kommt der Morgenbericht trotzdem.",
           "gmi_sensor": "Geschätzter HbA1c aus 14 Tagen für den Tagesbericht (Standard: sensor.yourloops_gmi_14_tage)."
         }
       }
@@ -94,6 +94,20 @@
         "datum": {
           "name": "Datum",
           "description": "Standard: heute."
+        }
+      }
+    },
+    "entfernen": {
+      "name": "Auswertung löschen",
+      "description": "Löscht einzelne gespeicherte Auswertungen eines Tages, z. B. eine doppelte. Sie entsteht danach nicht wieder.",
+      "fields": {
+        "datum": {
+          "name": "Datum",
+          "description": "Tag, unter dem die Auswertung gespeichert ist (Beginn der Phase)."
+        },
+        "schluessel": {
+          "name": "Schlüssel",
+          "description": "Schlüssel der Auswertung(en), z. B. morgen-2026-12-07T05:30:00+00:00 – steht in der Antwort von „Auswertungen eines Tages“."
         }
       }
     },

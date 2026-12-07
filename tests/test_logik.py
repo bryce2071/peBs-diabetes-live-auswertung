@@ -209,3 +209,65 @@ def test_bolus_von_hand_und_einheiten() -> None:
     # Insulin immer als IE, nie als E
     for e in alle:
         assert not re.search(r"\d E\b", e["markdown"]), e["markdown"]
+
+
+def test_ausgewertete_nacht_bleibt_bei_signalwechsel() -> None:
+    """Nach dem Morgenbericht ein anderes Schlaf-Signal ohne Verlauf: keine zweite Nacht, kein zweiter Morgen."""
+    eintraege = _tag(START - dt.timedelta(days=1), 3)
+    an = dt.datetime(2026, 11, 2, 0, 40, tzinfo=TZ)
+    ab = dt.datetime(2026, 11, 2, 6, 10, tzinfo=TZ)
+    lade = [(an, "charging"), (ab, "discharging")]
+    wechsel = dt.datetime(2026, 11, 2, 9, 0, tzinfo=TZ)
+
+    def laeufe(mit_festen: bool) -> list[dict]:
+        gemeldet: set[str] = set()
+        gespeichert: dict[str, list] = {}
+        naechte: dict[str, dict] = {}
+        alle = []
+        jetzt = dt.datetime(2026, 11, 2, 5, 0, tzinfo=TZ)
+        while jetzt <= dt.datetime(2026, 11, 2, 12, 0, tzinfo=TZ):
+            sichtbar = [x for x in eintraege if logik.zeit(x["t"]) <= jetzt]
+            # bis 9 Uhr der Ladezustand, danach ein neuer Schalter ohne Verlauf (aus)
+            sig = [s for s in lade if s[0] <= jetzt] if jetzt < wechsel else [(wechsel, "off")]
+            r = logik.lauf(sichtbar, sig, jetzt, "Europe/Berlin", {}, gemeldet, [], gespeichert, None, None, [],
+                           naechte if mit_festen else None)
+            if mit_festen:
+                naechte.update(r["naechte_neu"])
+            for e in r["neu"]:
+                alle.append(e)
+                gespeichert.setdefault(e["datum"], []).append(e)
+            jetzt += dt.timedelta(minutes=15)
+        return alle
+
+    ohne = laeufe(False)
+    assert len([e for e in ohne if e["art"] == "morgen"]) == 2, "ohne feste Nächte entsteht der Morgen doppelt"
+
+    alle = laeufe(True)
+    naechte = [e for e in alle if e["art"] == "nacht"]
+    morgen = [e for e in alle if e["art"] == "morgen"]
+    assert len(naechte) == 1 and len(morgen) == 1
+    assert logik.zeit(naechte[0]["beginn"]) == an and logik.zeit(naechte[0]["ende"]) == ab
+    assert logik.zeit(morgen[0]["beginn"]) == ab
+
+
+def test_schlaf_quelle_im_text() -> None:
+    """Mit einem Schalter als Schlaf-Signal (z. B. Sleep as Android) steht dessen Name bei „erkannt über“."""
+    eintraege = _tag(START - dt.timedelta(days=1), 3)
+    schalter = [(t, "on" if s in ("charging", "full") else "off") for t, s in _signal(START)]
+    konfig = {"schlaf_quelle": "Schlaf-Signal Sleep as Android"}
+    jetzt = START + dt.timedelta(hours=8)  # Montag 8:00, aufgestanden um 6:30
+    r = logik.lauf([x for x in eintraege if logik.zeit(x["t"]) <= jetzt], [s for s in schalter if s[0] <= jetzt], jetzt,
+                   "Europe/Berlin", konfig, set(), [], {}, None, None, [])
+    nacht = next(e for e in r["neu"] if e["art"] == "nacht")
+    assert nacht["nacht"]["quelle"] == "Schlaf-Signal Sleep as Android"
+    assert "erkannt über: Schlaf-Signal Sleep as Android" in nacht["markdown"]
+    assert r["naechte_neu"]["2026-11-02"]["quelle"] == "Schlaf-Signal Sleep as Android"
+
+    # Tracking morgens nicht gestoppt und kein Frühstück eingegeben: spätestens-Zeit, ohne „Handy lädt“
+    ohne_fruehstueck = [x for x in eintraege if not (x["k"] == "mahlzeit" and x["t"].startswith("2026-11-02T06:30"))]
+    immer_an = [(dt.datetime(2026, 11, 1, 23, 30, tzinfo=TZ), "on")]
+    jetzt = dt.datetime(2026, 11, 2, 13, 5, tzinfo=TZ)
+    r = logik.lauf([x for x in ohne_fruehstueck if logik.zeit(x["t"]) <= jetzt], immer_an, jetzt, "Europe/Berlin",
+                   konfig, set(), [], {}, None, None, [])
+    nacht = next(e for e in r["neu"] if e["art"] == "nacht")
+    assert nacht["nacht"]["quelle"] == "spätestens-Zeit (Schlaf-Signal noch an)"

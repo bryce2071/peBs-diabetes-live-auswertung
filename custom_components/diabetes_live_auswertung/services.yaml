@@ -16,6 +16,20 @@ auswertungen:
       selector:
         date:
 
+entfernen:
+  fields:
+    datum:
+      required: true
+      example: "2026-12-07"
+      selector:
+        date:
+    schluessel:
+      required: true
+      example: "morgen-2026-12-07T05:30:00+00:00"
+      selector:
+        text:
+          multiple: true
+
 tagesberichte:
   fields:
     tage:

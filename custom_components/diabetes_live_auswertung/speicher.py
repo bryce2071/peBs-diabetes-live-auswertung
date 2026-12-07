@@ -50,6 +50,15 @@ def tag_ergaenzen(ordner: str, datum: str, neu: list[dict[str, Any]]) -> list[di
     return liste
 
 
+def tag_entfernen(ordner: str, datum: str, schluessel: set[str]) -> int:
+    """Auswertungen mit diesen Schlüsseln aus einem Tag löschen; liefert, wie viele es waren."""
+    vorher = tag_lesen(ordner, datum)
+    liste = [e for e in vorher if e.get("schluessel") not in schluessel]
+    if len(liste) != len(vorher):
+        schreiben(ordner, os.path.join("auswertungen", datum + ".json"), liste)
+    return len(vorher) - len(liste)
+
+
 def tag_leeren(ordner: str, datum: str) -> None:
     try:
         os.remove(os.path.join(ordner, "auswertungen", datum + ".json"))

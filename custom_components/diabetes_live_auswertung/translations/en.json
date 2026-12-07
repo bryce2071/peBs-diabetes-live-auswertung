@@ -19,11 +19,11 @@
           "benachrichtigen": "Phones that receive a push notification (companion app, notify.mobile_app_…).",
           "push": "Every analysis: morning report, every meal and the evening; times in between only when something stood out. Nothing is sent at night – it comes with the morning report.",
           "dashboard": "Dashboard page opened when tapping the notification, e.g. /dashboard-diabetes-live/live.",
-          "schlaf_signal": "Used to detect sleep: phone charging state (charging = asleep), companion app sleep confidence or a switch. Empty = fixed times only.",
-          "aufstehen_werktags": "Only when the sleep signal provides nothing (phone not charged at night).",
+          "schlaf_signal": "Used to detect sleep: phone charging state (charging = asleep), companion app sleep confidence or a switch (on = asleep, e.g. set by Sleep as Android through an automation). Empty = fixed times only.",
+          "aufstehen_werktags": "Only when the sleep signal provides nothing (e.g. phone not charged at night).",
           "aufstehen_wochenende": "Only when the sleep signal provides nothing.",
           "schlafenszeit": "Only when the sleep signal provides nothing.",
-          "spaetestens": "If the phone is still charging then, the morning report comes anyway.",
+          "spaetestens": "If the sleep signal still reports sleep then (e.g. phone still charging), the morning report comes anyway.",
           "gmi_sensor": "Estimated HbA1c from 14 days for the daily report (default: sensor.yourloops_gmi_14_tage)."
         }
       }
@@ -52,11 +52,11 @@
           "benachrichtigen": "Phones that receive a push notification (companion app, notify.mobile_app_…).",
           "push": "Every analysis: morning report, every meal and the evening; times in between only when something stood out. Nothing is sent at night – it comes with the morning report.",
           "dashboard": "Dashboard page opened when tapping the notification, e.g. /dashboard-diabetes-live/live.",
-          "schlaf_signal": "Used to detect sleep: phone charging state (charging = asleep), companion app sleep confidence or a switch. Empty = fixed times only.",
-          "aufstehen_werktags": "Only when the sleep signal provides nothing (phone not charged at night).",
+          "schlaf_signal": "Used to detect sleep: phone charging state (charging = asleep), companion app sleep confidence or a switch (on = asleep, e.g. set by Sleep as Android through an automation). Empty = fixed times only.",
+          "aufstehen_werktags": "Only when the sleep signal provides nothing (e.g. phone not charged at night).",
           "aufstehen_wochenende": "Only when the sleep signal provides nothing.",
           "schlafenszeit": "Only when the sleep signal provides nothing.",
-          "spaetestens": "If the phone is still charging then, the morning report comes anyway.",
+          "spaetestens": "If the sleep signal still reports sleep then (e.g. phone still charging), the morning report comes anyway.",
           "gmi_sensor": "Estimated HbA1c from 14 days for the daily report (default: sensor.yourloops_gmi_14_tage)."
         }
       }
@@ -94,6 +94,20 @@
         "datum": {
           "name": "Date",
           "description": "Default: today."
+        }
+      }
+    },
+    "entfernen": {
+      "name": "Delete analysis",
+      "description": "Deletes single stored analyses of a day, e.g. a duplicate. It is not created again afterwards.",
+      "fields": {
+        "datum": {
+          "name": "Date",
+          "description": "Day the analysis is stored under (start of the phase)."
+        },
+        "schluessel": {
+          "name": "Key",
+          "description": "Key(s) of the analysis, e.g. morgen-2026-12-07T05:30:00+00:00 – listed in the response of “Analyses of a day”."
         }
       }
     },
