@@ -28,7 +28,7 @@
  */
 
 (() => {
-  const VERSION = "1.9.0";
+  const VERSION = "1.9.1";
   const HERKUNFT = "peBs Diabetes-Live-Auswertung";
   const TYP = "diabetes-live-liste";
   const DOMAIN = "diabetes_live_auswertung";
@@ -2326,6 +2326,7 @@
       const signal = this._signalName();
       const derzeit = signal ? ` (eingestellt: <b>${esc(signal)}</b>)` : "";
       const allgemein = () => this._hilfe("allgemein", "Wichtig zu wissen", [
+        "<b>Nach einem Neustart (neu in 1.9.1):</b> Neu eingelesen wird erst, wenn Home Assistant fertig gestartet ist – ein paar Minuten danach ist alles aktuell. So hält das Einlesen den Start nicht auf.",
         "Ausgewertet werden die Daten des DBLG1-Systems, die peBs YourLoops alle 5 Minuten nach Home Assistant holt. Der Tag wird in Phasen zerlegt – Nacht, Morgen, Mahlzeiten, die Zeiten dazwischen und der Abend –, dazu kommt morgens der Tagesbericht für gestern.",
         "<b>Nur zur Auswertung</b>: keine Medizinprodukt-Software und keine Therapieempfehlungen. Die Tipps betreffen das Verhalten – Eingabe, Timing, Hypo-Behandlung, Sensorwechsel. Änderungen an Insulin oder an den DBLG1-Einstellungen werden nie vorgeschlagen; wiederkehrende Muster stehen als Frage fürs Diabetesteam da.",
         `Schlaf und Aufstehen erkennt die Auswertung am Schlaf-Signal aus den Optionen${derzeit}: z. B. Ladezustand des Handys (lädt = schläft) oder ein Schalter, den Sleep as Android über eine Automation setzt (Tracking gestartet = an, gestoppt = aus). Ohne Signal gelten die Ersatzzeiten aus den Optionen.`,

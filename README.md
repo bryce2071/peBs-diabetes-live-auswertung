@@ -10,6 +10,9 @@ als Push gemeldet.
 > betreffen das Verhalten (Eingabe, Timing, Hypo-Behandlung, Sensorwechsel …). Änderungen an Insulin oder
 > DBLG1-Einstellungen werden nie vorgeschlagen; wiederkehrende Muster erscheinen als Frage fürs Diabetesteam.
 
+> **Start von Home Assistant (ab 1.9.1):** Neu eingelesen wird erst, wenn Home Assistant fertig gestartet ist – so hält das
+> Einlesen den Start nicht auf. Ein paar Minuten danach ist alles aktuell.
+
 ## Phasen
 
 | Phase | Wann sie ausgewertet wird | Worauf geschaut wird |
