@@ -94,6 +94,11 @@ Große Attribute werden nicht in die Datenbank geschrieben. Jede neue Auswertung
 
 ## Karte
 
+Seit 1.9 zeigt jeder aufgeklappte Eintrag eine **Bildansicht** statt Fließtext: ein Kopfbild mit der Zeit im Ziel als
+Ring, die Glukosekurve mit grünem Zielbereich, die Gründe als Karten mit Icon und Schlagwort (der Tipp dazu grün
+hinterlegt) sowie Kacheln für Ziele, Phasen, Insulin und GMI. Mit `ansicht: text` bleibt es beim Text wie früher.
+Kopieren, Teilen und Fragen geben weiterhin den vollständigen Text weiter.
+
 Die Integration liefert die Karte `custom:diabetes-live-liste` mit und lädt sie auf allen Dashboards (keine
 Ressource nötig). Sie zeigt Auswertungen als Liste zum Aufklappen: Antippen öffnet die Details, aufgeklappte
 Einträge bleiben offen, auch wenn neue Auswertungen dazukommen.
@@ -133,6 +138,7 @@ Schnitt der Zeit im Ziel.
 | `tage` | alle | nur bei `tagesberichte`: höchstens so viele Tage |
 | `nach_monaten` | `false` | nur bei `tagesberichte`: ältere Tage je Monat zum Aufklappen |
 | `oben` | `7` | nur bei `nach_monaten`: so viele neueste Tage stehen einzeln oben |
+| `ansicht` | `bild` | `bild` (Kurve, Kacheln, Farben, Icons) oder `text` (Fließtext wie früher) |
 | `attribut` | `auswertungen` | Liste oder einzelne Auswertung (`nacht`, `tag` am Morgenbericht) |
 | `kopf` | – | Zeile über der Liste; `{name}` wird durch das Attribut `name` der Entität ersetzt |
 | `nach_tagen` | `false` | nach Tagen gruppieren |

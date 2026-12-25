@@ -137,6 +137,12 @@ def test_phasen_ursachen_und_morgenbericht() -> None:
     assert anzeige["im_ziel"] == tag["kennzahlen"]["im_ziel"] and anzeige["ziele_erreicht"] == tag["ziele_erreicht"]
     assert "markdown" not in anzeige and anzeige["inhalt"].startswith("**") and anzeige["datum"] == "2026-11-02"
 
+    bild = anzeige["bild"]  # Werte für die Bildansicht der Karte
+    assert bild["kurve"] and bild["ziele"] and len(bild["phasen"]) == len(tag["phasen"])
+    grund = next(g for g in logik.anzeige(mittag)["bild"]["gruende"] if g["code"] == "nicht_eingegeben")
+    assert grund["text"] and grund["tipp"] == logik.TIPPS["nicht_eingegeben"]
+    assert logik.anzeige(nacht)["bild"]["nacht"]["schlaf_min"] == 7 * 60
+
     for e in alle:
         assert e["titel"] and e["markdown"].startswith("### ")
         assert e["bewertung"] in ("gut", "ok", "auffällig", "kritisch")

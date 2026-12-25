@@ -1,8 +1,8 @@
 /*
  * peBs Diabetes-Live-Auswertung – Karte „diabetes-live-liste“
  *
- * Zeigt die Auswertungen der Integration als aufklappbare Liste: der Pfeil in der Akzentfarbe, etwas mehr
- * Abstand zwischen den Einträgen, der Inhalt mit dem Markdown von Home Assistant. Aufgeklappte Einträge bleiben
+ * Zeigt die Auswertungen der Integration als aufklappbare Liste: der Pfeil in der Akzentfarbe, der Inhalt
+ * als Bildansicht (Kurve, Kacheln, Farben, Icons) oder als Text mit dem Markdown von Home Assistant. Aufgeklappte Einträge bleiben
  * offen, auch wenn neue Auswertungen dazukommen.
  *
  * Auswertungen aus einem Sensor der Integration:
@@ -14,6 +14,7 @@
  *   offen: neueste                           # neueste | keine
  *   offen_nur_ohne: sensor.diabetes_live_heute     # neueste nur offen, solange diese Entität nichts hat
  *   leer: "Noch keine Auswertungen gespeichert."
+ *   ansicht: text                            # wie früher als Text statt der Bildansicht
  *   hilfe: false                             # ohne zugeklappte Erklärung (true = auch „Wichtig zu wissen“)
  *
  * Alle gespeicherten Tagesberichte (Liste der Tage):
@@ -27,7 +28,7 @@
  */
 
 (() => {
-  const VERSION = "1.8.1";
+  const VERSION = "1.9.0";
   const HERKUNFT = "peBs Diabetes-Live-Auswertung";
   const TYP = "diabetes-live-liste";
   const DOMAIN = "diabetes_live_auswertung";
@@ -229,11 +230,360 @@
     .pebs-hilfe-text b { font-weight: 600; }
   `;
 
+  // ------------------------------------------------------------------ Bildansicht einer Auswertung
+
+  const BILD_HILFE = "<b>Bildansicht (neu in 1.9):</b> Der Ring zeigt die Zeit im Ziel (70–180). In der Kurve ist der Zielbereich grün hinterlegt; blau = im Ziel, orange = über 180, rot = unter 70. Jeder Grund hat ein Icon und ein Schlagwort, der Tipp dazu steht grün darunter. Farben der Bewertung: grün = gut und ok, orange = auffällig, rot = kritisch. Kopieren, Teilen und Fragen geben weiterhin den ganzen Text weiter. Lieber wieder Text? In der Karte <b>ansicht: text</b> eintragen.";
+
+  // Ursache → Icon und Schlagwort
+  const GRUND = {
+    spaet_eingegeben: ["mdi:clock-alert-outline", "Zu spät eingegeben"],
+    nicht_eingegeben: ["mdi:food-off-outline", "Essen ohne Eingabe"],
+    bolus_reduziert: ["mdi:needle", "Bolus gekürzt"],
+    starker_anstieg: ["mdi:trending-up", "Starker Anstieg"],
+    nachschlag: ["mdi:silverware-fork-knife", "Zwei Mahlzeiten kurz hintereinander"],
+    hoch_gestartet: ["mdi:stairs-up", "Schon hoch gestartet"],
+    korrektur_hypo: ["mdi:trending-down", "Unterzucker nach Korrektur"],
+    hypo_nach_mahlzeit: ["mdi:trending-down", "Unterzucker nach dem Essen"],
+    hand_bolus: ["mdi:hand-back-right-outline", "Bolus von Hand"],
+    rebound: ["mdi:chart-bell-curve", "Hoch nach Hypo-KH"],
+    sensor: ["mdi:access-point-off", "Sensor unterbrochen"],
+    loop_aus: ["mdi:sync-off", "Loop war pausiert"],
+    lange_hoch: ["mdi:timer-alert-outline", "Lange über 250"],
+    spaet_gegessen: ["mdi:food", "Spät gegessen"],
+    viel_iob_bett: ["mdi:bed-clock", "Viel aktives Insulin im Bett"],
+    kompression: ["mdi:bed", "Auf dem Sensor gelegen"],
+    sport: ["mdi:run", "Sport"],
+    dawn: ["mdi:weather-sunset-up", "Anstieg am frühen Morgen"],
+    hypo_ohne_grund: ["mdi:help-circle-outline", "Unterzucker ohne klaren Grund"],
+    sensor_neu: ["mdi:new-box", "Frischer Sensor"],
+  };
+
+  const zahl = (x, stellen = 1) => {
+    const n = x === null || x === undefined || x === "" ? NaN : Number(x);
+    return Number.isFinite(n) ? n.toLocaleString("de-DE", { maximumFractionDigits: stellen }) : "–";
+  };
+  const da = (x) => x !== null && x !== undefined && Number.isFinite(Number(x));
+
+  /** 85 → „1 h 25 min“ */
+  const dauer = (minuten) => {
+    if (!da(minuten)) return "–";
+    const m = Math.round(Number(minuten));
+    const h = Math.floor(m / 60);
+    return h ? `${h} h${m % 60 ? ` ${m % 60} min` : ""}` : `${m} min`;
+  };
+
+  const farbe = (f) => (/^#[0-9a-f]{3,8}$/i.test(String(f)) ? f : "#757575");
+  const NOTE_FARBE = { 1: "#2e7d32", 2: "#558b2f", 3: "#ef6c00", 4: "#c62828" };
+  const wertKlasse = (v) => (!da(v) ? "" : v < 70 ? "w-tief" : v > 250 ? "w-sehrhoch" : v > 180 ? "w-hoch" : "w-ziel");
+  const icon = (i) => `<ha-icon icon="${esc(i)}"></ha-icon>`;
+
+  const phasenIcon = (e) => {
+    if (e.art === "tag") return "mdi:calendar-check";
+    if (e.art === "nacht") return "mdi:weather-night";
+    if (e.art === "morgen") return "mdi:weather-sunset-up";
+    const n = String(e.name || "").toLowerCase();
+    if (n.includes("frühstück")) return "mdi:coffee";
+    if (n.includes("mittagessen")) return "mdi:silverware-fork-knife";
+    if (n.includes("abendessen")) return "mdi:pasta";
+    if (e.art === "mahlzeit") return "mdi:food-apple";
+    return n.includes("abend") ? "mdi:weather-sunset-down" : "mdi:clock-outline";
+  };
+
+  /** Kopfbild je Tageszeit: Farbverlauf und eine kleine Landschaft */
+  const szene = (e) => {
+    const huegel = (a, b) => `<path d="M0 96 Q90 58 190 88 T400 70 V130 H0Z" fill="${a}"/><path d="M0 112 Q120 84 240 108 T400 96 V130 H0Z" fill="${b}"/>`;
+    const sonne = (x, y) => `<circle cx="${x}" cy="${y}" r="34" fill="#fff" opacity=".12"/><circle cx="${x}" cy="${y}" r="22" fill="#ffd54f"/>`;
+    const sterne = [[205, 18], [250, 40], [292, 16], [318, 52], [378, 60], [228, 62], [384, 14]]
+      .map(([x, y], i) => `<circle cx="${x}" cy="${y}" r="${i % 2 ? 1.4 : 2.2}" fill="#fff" opacity=".85"/>`).join("");
+    if (e.art === "nacht") {
+      return ["nacht", `${sterne}<path d="M352 18a22 22 0 1 0 18 34a18 18 0 1 1 -18 -34z" fill="#ffe082"/>${huegel("#1c2458", "#141a42")}`];
+    }
+    if (e.art === "mahlzeit") {
+      return ["essen", `<circle cx="338" cy="66" r="42" fill="#fff" opacity=".92"/><circle cx="338" cy="66" r="29" fill="#e0f2f1"/>`
+        + `<path d="M322 72q4-20 24-20q-2 20-24 20z" fill="#66bb6a"/><circle cx="350" cy="74" r="8" fill="#ef5350"/><circle cx="335" cy="80" r="6" fill="#ffb74d"/>`
+        + `<path d="M280 36v16m5-16v16m5-16v16m-10 0q5 8 10 0m-5 4v40M390 36q-8 10-6 28h6zm0 28v32" stroke="#fff" stroke-width="3" fill="none" stroke-linecap="round" opacity=".9"/>`];
+    }
+    const abends = String(e.name || "").toLowerCase().includes("abend");
+    if (abends) return ["abend", sonne(330, 78) + huegel("#5b2a63", "#42204f")];
+    if (e.art === "morgen") return ["morgen", sonne(330, 70) + huegel("#8d3f1f", "#6f3018")];
+    return ["tag", `${sonne(340, 38)}<g fill="#fff" opacity=".55"><circle cx="258" cy="42" r="11"/><circle cx="273" cy="36" r="14"/><circle cx="289" cy="43" r="10"/><rect x="250" y="41" width="48" height="12" rx="6"/></g>${huegel("#0f5a63", "#0b454d")}`];
+  };
+
+  const ring = (prozent) => {
+    const p = da(prozent) ? Math.max(0, Math.min(100, Number(prozent))) : 0;
+    const u = 2 * Math.PI * 34;
+    return `<div class="b-ring"><svg viewBox="0 0 80 80" aria-hidden="true"><circle cx="40" cy="40" r="34" class="b-spur"/>`
+      + (p > 0 ? `<circle cx="40" cy="40" r="34" class="b-bogen" stroke-dasharray="${((u * p) / 100).toFixed(1)} ${u.toFixed(1)}" transform="rotate(-90 40 40)"/>` : "")
+      + `</svg><div><b>${da(prozent) ? `${zahl(prozent, 0)} %` : "–"}</b><span>im Ziel</span></div></div>`;
+  };
+
+  let kurvenNr = 0;
+  /** Glukosekurve; Beschriftung als HTML darüber, damit sie auf dem Handy gleich groß bleibt */
+  const kurveHtml = (e, tz) => {
+    const b = e.bild;
+    const p = (b.kurve || []).filter((x) => Array.isArray(x) && da(x[0]) && da(x[1])).map((x) => [Number(x[0]), Number(x[1])]);
+    if (p.length < 3) return "";
+    const lang = (new Date(e.ende) - new Date(e.beginn)) / 60000;
+    const ende = Math.max(p[p.length - 1][0], Number.isFinite(lang) ? lang : 0) || 1;
+    // Die gespeicherte Kurve ist ausgedünnt: Spitze und Tiefstwert der Phase an der nächsten Stelle genau einsetzen
+    const iMax = p.reduce((s, x, i) => (x[1] > p[s][1] ? i : s), 0);
+    const iMin = p.reduce((s, x, i) => (x[1] < p[s][1] ? i : s), 0);
+    if (da(b.werte.max)) p[iMax][1] = Math.max(p[iMax][1], b.werte.max);
+    if (da(b.werte.min)) p[iMin][1] = Math.min(p[iMin][1], b.werte.min);
+    const oben = Math.max(210, p[iMax][1] + 25);
+    const unten = Math.min(50, p[iMin][1] - 15);
+    const X = (m) => (m / ende) * 1000;
+    const Y = (v) => ((oben - v) / (oben - unten)) * 100;
+    const luecke = e.art === "tag" ? 75 : 45;
+    const d = p.map((x, i) => `${i && x[0] - p[i - 1][0] <= luecke ? "L" : "M"}${X(x[0]).toFixed(1)} ${Y(x[1]).toFixed(2)}`).join("");
+    const nr = ++kurvenNr;
+    const [y180, y70] = [Y(180), Y(70)];
+    const teil = (name, y, h) => `<clipPath id="b${nr}${name}"><rect x="-10" y="${y.toFixed(2)}" width="1020" height="${Math.max(0, h).toFixed(2)}"/></clipPath>`
+      + `<path d="${d}" class="b-linie b-${name}" clip-path="url(#b${nr}${name})"/>`;
+    const marke = (i, art) => {
+      const x = X(p[i][0]) / 10;
+      return `<i class="b-punkt ${wertKlasse(p[i][1])}" style="left:${x.toFixed(1)}%;top:${Y(p[i][1]).toFixed(1)}%"></i>`
+        + `<span class="b-marke ${art} ${wertKlasse(p[i][1])}" style="left:${Math.max(5, Math.min(95, x)).toFixed(1)}%;top:${Y(p[i][1]).toFixed(1)}%">${zahl(p[i][1], 0)}</span>`;
+    };
+    const um = (m) => zeit(new Date(new Date(e.beginn).getTime() + m * 60000).toISOString(), tz);
+    const zeiten = Number.isFinite(lang) ? `<div class="b-zeiten">${[0, 0.25, 0.5, 0.75, 1].map((x) => `<span>${esc(um(ende * x))}</span>`).join("")}</div>` : "";
+    return `<div class="b-kurve"><div class="b-flaeche"><div class="b-band" style="top:${y180.toFixed(1)}%;height:${(y70 - y180).toFixed(1)}%"></div>`
+      + `<svg viewBox="0 0 1000 100" preserveAspectRatio="none" role="img" aria-label="Glukosekurve">`
+      + teil("hoch", -10, y180 + 10) + teil("ziel", y180, y70 - y180) + teil("tief", y70, 120 - y70) + "</svg>"
+      + `<em style="top:${y180.toFixed(1)}%">180</em><em style="top:${y70.toFixed(1)}%">70</em>${marke(iMax, "auf")}${marke(iMin, "ab")}</div>${zeiten}</div>`;
+  };
+
+  /** Verteilung der Zeit: unter 54 bis über 250 */
+  const verteilungHtml = (w) => {
+    if (!da(w.im_ziel) || !da(w.unter) || !da(w.ueber)) return "";
+    const us = w.unter_schwer || 0;
+    const os = w.ueber_schwer || 0;
+    const t = [["v1", "unter 54", us], ["v2", "54–69", w.unter - us], ["v3", "im Ziel", w.im_ziel], ["v4", "181–250", w.ueber - os], ["v5", "über 250", os]]
+      .filter((x) => x[2] > 0.04);
+    return `<div class="b-balken">${t.map(([k, , v]) => `<i class="${k}" style="flex:${v.toFixed(1)} 0 0"></i>`).join("")}</div>`
+      + `<div class="b-legende">${t.map(([k, n, v]) => `<span><i class="${k}"></i>${n} <b>${zahl(v)} %</b></span>`).join("")}</div>`;
+  };
+
+  const abschnitt = (i, titelText, inhalt, klasse = "") =>
+    inhalt ? `<section class="b-teil ${klasse}"><h4>${icon(i)}<span>${esc(titelText)}</span></h4>${inhalt}</section>` : "";
+
+  const kachel = (i, wert, name, klasse = "") =>
+    `<div class="b-kachel ${klasse}">${icon(i)}<b>${esc(wert)}</b><span>${esc(name)}</span></div>`;
+
+  const grundHtml = (g) => {
+    const [i, wort] = GRUND[g.code] || ["mdi:information-outline", "Auffällig"];
+    return `<div class="b-grund"><div class="b-gicon">${icon(i)}</div><div class="b-gtext"><b>${esc(wort)}</b><p>${esc(g.text)}</p>`
+      + (g.tipp ? `<div class="b-tipp">${icon("mdi:lightbulb-on-outline")}<span>${esc(g.tipp)}</span></div>` : "") + "</div></div>";
+  };
+
+  const gruendeHtml = (liste, id, offen) => {
+    // Gründe mit Tipp zuerst, höchstens drei – der Rest zugeklappt
+    const sortiert = [...liste.filter((g) => g.tipp), ...liste.filter((g) => !g.tipp)];
+    const rest = sortiert.slice(3);
+    const k = `mehr|${id}`;
+    return sortiert.slice(0, 3).map(grundHtml).join("")
+      + (rest.length ? `<details class="b-mehr" data-hilfe="${esc(k)}"${offen?.has?.(k) ? " open" : ""}><summary>${icon("mdi:chevron-down")}<span>${rest.length} ${rest.length === 1 ? "weiterer Grund" : "weitere Gründe"}</span></summary>${rest.map(grundHtml).join("")}</details>` : "");
+  };
+
+  const wegHtml = (stationen) => `<div class="b-weg">${stationen.filter((s) => da(s[2])).map(([i, name, wert, unter]) =>
+    `<div class="b-station">${icon(i)}<span>${esc(name)}</span><b class="${wertKlasse(wert)}">${zahl(wert, 0)}</b>${unter ? `<small>${esc(unter)}</small>` : ""}</div>`)
+    .join(`<ha-icon class="b-pfeil" icon="mdi:arrow-right"></ha-icon>`)}</div>`;
+
+  const handHtml = (liste, tz) => (liste || []).map((h) => `<div class="b-zeile">${icon("mdi:needle")}<span><b>${zahl(h.ie, 2)} IE um ${esc(zeit(h.zeit, tz))}</b>`
+    + `${da(h.wert) ? ` bei ${zahl(h.wert, 0)}` : ""}${h.aktiv ? ` · schon ${zahl(h.aktiv)} IE aktiv` : ""}`
+    + `${da(h.nach_2h) ? ` · nach 2 h ${zahl(h.nach_2h, 0)}` : ""}${da(h.tiefster) ? ` · danach tiefster Wert <b class="${wertKlasse(h.tiefster)}">${zahl(h.tiefster, 0)}</b>` : ""}</span></div>`).join("");
+
+  const listeHtml = (i, texte) => (texte || []).map((t) => `<div class="b-zeile">${icon(i)}<span>${esc(t)}</span></div>`).join("");
+
+  const kopfHtml = (e, zeile, gross, unter) => {
+    const [art, bild] = szene(e);
+    return `<div class="b-kopf b-${art}"><svg class="b-szene" viewBox="0 0 400 130" preserveAspectRatio="xMaxYMid slice" aria-hidden="true">${bild}</svg>`
+      + `${ring(e.bild.werte.im_ziel)}<div class="b-ktext"><span>${esc(zeile)}</span><b>${esc(gross)}</b>${unter ? `<small>${unter}</small>` : ""}</div></div>`;
+  };
+
+  const ZIELE = {
+    im_ziel: ["mdi:target", "Im Zielbereich", "über 70 %", "im_ziel"],
+    unter: ["mdi:arrow-down-bold", "Unter 70", "unter 4 %", "unter"],
+    unter_schwer: ["mdi:alert-octagon-outline", "Unter 54", "unter 1 %", "unter_schwer"],
+    ueber_schwer: ["mdi:arrow-up-bold", "Über 250", "unter 5 %", "ueber_schwer"],
+    cv: ["mdi:sine-wave", "Schwankung", "höchstens 36 %", "cv"],
+  };
+
+  const tagBild = (e, tz) => {
+    const b = e.bild;
+    const w = b.werte;
+    const erreicht = b.ziele_erreicht || 0;
+    const diff = da(b.im_ziel_7_tage) && da(w.im_ziel) ? Math.round(w.im_ziel - b.im_ziel_7_tage) : null;
+    const vergleich = diff === null ? "" : diff === 0 ? "Im Ziel wie an den Tagen davor"
+      : `${Math.abs(diff)} Punkte ${diff > 0 ? "besser" : "weniger"} als an den Tagen davor (${zahl(b.im_ziel_7_tage, 0)} %)`;
+    const punkte = `<span class="b-punkte">${[0, 1, 2, 3, 4].map((i) => icon(i < erreicht ? "mdi:star" : "mdi:star-outline")).join("")}</span>`;
+    const ins = b.insulin;
+    const anteile = [["i1", "Basal", ins.basal], ["i2", "Mahlzeiten", ins.bolus_mahlzeit], ["i3", "Automatische Korrekturen", ins.bolus_auto], ["i4", "Von Hand", ins.bolus_hand]]
+      .filter((x) => x[2] > 0);
+    const gmiDiff = da(b.gmi) && da(b.gmi_vorher) ? Math.round((b.gmi - b.gmi_vorher) * 100) / 100 : null;
+    return kopfHtml(e, "Ziele des Tages", da(w.im_ziel) ? `${erreicht} von 5 erreicht` : "Keine Werte", punkte + (vergleich ? `<br>${esc(vergleich)}` : ""))
+      + abschnitt("mdi:chart-line", "So lief der Tag", kurveHtml(e, tz) + verteilungHtml(w))
+      + abschnitt("mdi:rocket-launch-outline", "Das bringt am meisten", (b.hebel || []).map(grundHtml).join(""), "b-wichtig")
+      + abschnitt("mdi:timeline-clock-outline", "Phasen", (b.phasen || []).length
+        ? `<div class="b-phasen">${b.phasen.map((p) => `<div style="--note:${NOTE_FARBE[p.note] || "#757575"}">${icon(phasenIcon(p))}<b>${esc(p.name)}</b><span>${esc(zeit(p.beginn, tz))}</span><em>${esc(p.bewertung)}</em></div>`).join("")}</div>` : "")
+      + abschnitt("mdi:flag-checkered", "Die 5 Ziele", b.ziele && da(w.im_ziel) ? `<div class="b-ziele">${Object.entries(ZIELE).filter(([k]) => b.ziele[k]).map(([k, [i, name, ziel, feld]]) =>
+        `<div class="${b.ziele[k].ok ? "ja" : "nein"}">${icon(i)}<span>${name}<small>Ziel ${ziel}</small></span><b>${zahl(w[feld])} %</b>${icon(b.ziele[k].ok ? "mdi:check-circle" : "mdi:close-circle")}</div>`).join("")}</div>` : "")
+      + abschnitt("mdi:needle", `Insulin: ${zahl(ins.gesamt)} IE`, anteile.length
+        ? `<div class="b-balken">${anteile.map(([k, , v]) => `<i class="${k}" style="flex:${v} 0 0"></i>`).join("")}</div>`
+          + `<div class="b-legende">${anteile.map(([k, n, v]) => `<span><i class="${k}"></i>${n} <b>${zahl(v)} IE</b></span>`).join("")}</div>` + handHtml(b.hand_boli, tz) : "")
+      + abschnitt("mdi:clipboard-pulse-outline", "Auf einen Blick", `<div class="b-kacheln">`
+        + kachel("mdi:water", zahl(w.mittel, 0), "Ø mg/dL")
+        + kachel("mdi:silverware-fork-knife", `${zahl(b.kh || 0, 0)} g`, `KH in ${b.mahlzeiten || 0} ${b.mahlzeiten === 1 ? "Mahlzeit" : "Mahlzeiten"}`)
+        + kachel("mdi:cube-outline", b.hypo_kh_anzahl ? `${zahl(b.hypo_kh, 0)} g` : "keine", b.hypo_kh_anzahl ? `Hypo-KH (${b.hypo_kh_anzahl}×)` : "Hypo-KH")
+        + (da(b.gmi) ? kachel("mdi:test-tube", `${zahl(b.gmi)} %`, `GMI, 14 Tage${gmiDiff === null ? "" : gmiDiff ? ` (${gmiDiff > 0 ? "+" : "−"}${zahl(Math.abs(gmiDiff), 2)})` : " (±0)"}`) : "")
+        + `</div>${da(b.gmi) ? `<div class="b-klein">GMI = geschätzter HbA1c aus 14 Tagen. Der echte HbA1c ändert sich an einem Tag nicht messbar.</div>` : ""}`);
+  };
+
+  const phasenBild = (e, tz, offen) => {
+    const b = e.bild;
+    const w = b.werte;
+    const mz = b.mahlzeit || {};
+    const info = b.mahlzeit_info || {};
+    const n = b.nacht || {};
+    const vor = n.vorlauf || {};
+    const gruende = b.gruende || [];
+    const zeitraum = `${e.name || "Auswertung"} · ${zeit(e.beginn, tz)}–${zeit(e.ende, tz)}`;
+    const gross = !da(w.im_ziel) ? "Keine Werte" : gruende.length ? (GRUND[gruende[0].code] || [0, "Auffällig"])[1]
+      : e.note === 1 ? "Gut gelaufen" : String(e.kurz || "Im Rahmen").replace(/\.$/, "");
+    let unter = "";
+    let weg = "";
+    let davor = "";
+    if (e.art === "mahlzeit") {
+      unter = info.eingegeben ? `${zahl(info.kh, 0)} g KH eingegeben · Bolus ${zahl(info.bolus)} IE${info.zweigeteilt ? " (zweigeteilt)" : ""}` : "Ohne Eingabe erkannt (schneller Anstieg)";
+      weg = wegHtml([
+        ["mdi:silverware-fork-knife", "Start", mz.start],
+        ["mdi:summit", "Spitze", mz.spitze, da(mz.spitze_nach_min) ? `nach ${dauer(mz.spitze_nach_min)}` : ""],
+        ...(da(mz.zurueck_min) ? [] : [["mdi:flag-outline", "Danach", mz.wert_nach_fenster, `nach ${dauer(mz.fenster_min)}`]]),
+      ]);
+      if (mz.zurueck_min === 0) weg += `<div class="b-gutzeile">${icon("mdi:check-circle")}<span>Immer unter 140 geblieben</span></div>`;
+      else if (da(mz.zurueck_min)) weg += `<div class="b-gutzeile">${icon("mdi:flag-checkered")}<span>Nach ${dauer(mz.zurueck_min)} wieder unter 140</span></div>`;
+    } else if (e.art === "nacht") {
+      unter = da(n.schlaf_min) ? `${dauer(n.schlaf_min)} geschlafen · erkannt über: ${n.quelle || "–"}` : "";
+      weg = wegHtml([["mdi:bed", "Ins Bett", n.bett_wert], ["mdi:arrow-collapse-down", "Tiefster", w.min], ["mdi:weather-sunset-up", "Aufgewacht", n.wach_wert]]);
+      const m = (vor.mahlzeiten || []).slice(-1)[0];
+      davor = (m ? kachel("mdi:food", zeit(m.zeit, tz), `Letzte Mahlzeit (${zahl(m.kh, 0)} g)`) : "")
+        + (da(vor.max) ? kachel("mdi:chart-line", `${zahl(vor.min, 0)}–${zahl(vor.max, 0)}`, "Werte") : "")
+        + (vor.korrekturen ? kachel("mdi:autorenew", `${zahl(vor.korrekturen)} IE`, "Automatische Korrektur") : "")
+        + (vor.hand ? kachel("mdi:needle", `${zahl(vor.hand)} IE`, "Von Hand") : "")
+        + (da(n.iob_bett) ? kachel("mdi:bed-clock", `${zahl(n.iob_bett)} IE`, "Aktiv beim Schlafengehen") : "");
+    }
+    const schonGezeigt = new Set(gruende.map((g) => g.tipp).filter(Boolean));
+    const tipps = (b.tipps || []).filter((t) => !schonGezeigt.has(t));
+    return kopfHtml(e, zeitraum, gross, esc(unter))
+      + abschnitt("mdi:chart-line", "Verlauf", kurveHtml(e, tz) + weg)
+      + (da(w.im_ziel) ? `<div class="b-kacheln">`
+        + kachel("mdi:arrow-down-bold", dauer(w.min_unter), "unter 70", w.min_unter > 0 ? "k-tief" : "k-gut")
+        + kachel("mdi:arrow-up-bold", dauer(w.min_ueber), "über 180", w.min_ueber > 0 ? "k-hoch" : "k-gut")
+        + kachel("mdi:swap-vertical", `${zahl(w.min, 0)}–${zahl(w.max, 0)}`, "tiefster – höchster")
+        + kachel("mdi:needle", `${zahl(b.insulin.gesamt)} IE`, "Insulin")
+        + (b.hypo_kh_anzahl ? kachel("mdi:cube-outline", `${zahl(b.hypo_kh, 0)} g`, `Hypo-KH (${b.hypo_kh_anzahl}×)`) : "") + "</div>" : "")
+      + abschnitt("mdi:magnify", "Warum – und was hilft", gruendeHtml(gruende, schluessel(e), offen), "b-wichtig")
+      + abschnitt("mdi:information-outline", "Hinweis", listeHtml("mdi:circle-small", b.hinweise))
+      + abschnitt("mdi:lightbulb-on-outline", "Tipp", listeHtml("mdi:check", tipps), "b-gruen")
+      + abschnitt("mdi:history", "Die 4 Stunden davor", davor && `<div class="b-kacheln">${davor}</div>`)
+      + abschnitt("mdi:needle", "Bolus von Hand", handHtml(b.hand_boli, tz))
+      + abschnitt("mdi:stethoscope", "Fürs Diabetesteam", listeHtml("mdi:comment-question-outline", b.team), "b-team");
+  };
+
+  /** Eine Auswertung als Bildansicht (HTML) */
+  const bildHtml = (e, tz, offen) => {
+    const x = { ...e, bild: { ...e.bild, werte: e.bild.werte || {}, insulin: e.bild.insulin || {} } };
+    return `<div class="bild">${x.art === "tag" ? tagBild(x, tz) : phasenBild(x, tz, offen)}</div>`;
+  };
+
+  const BILD_STIL = `
+    .tag { display: flex; align-items: center; gap: 8px; }
+    .tag ha-icon { --mdc-icon-size: 18px; color: var(--primary-color); }
+    .tag::after { content: ""; flex: 1; height: 1px; background: var(--divider-color); }
+    .bunt > summary { padding: 7px 0; gap: 8px; }
+    .bunt > summary .titel { flex: 1; }
+    .bunt > summary .pfeil { margin-right: -4px; }
+    .rund { flex: none; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center;
+      background: color-mix(in srgb, var(--note) 16%, transparent); color: var(--note); --mdc-icon-size: 20px; }
+    .pille { flex: none; display: inline-flex; align-items: center; gap: 4px; font-size: 12px; line-height: 16px; font-weight: 600;
+      padding: 3px 9px 3px 6px; border-radius: 99px; background: color-mix(in srgb, var(--note) 16%, transparent); --mdc-icon-size: 15px; }
+    .pille ha-icon { color: var(--note); }
+    .bild { --gut: #2e9e4f; --hoch: #ef6c00; --sehrhoch: #d84315; --tief: #d32f2f; --blau: #4269d0;
+      --flaeche: color-mix(in srgb, var(--primary-text-color) 5%, transparent);
+      display: flex; flex-direction: column; gap: 18px; padding: 4px 0 14px; line-height: 1.4; }
+    .bild ha-icon { flex: none; }
+    .b-kopf { position: relative; overflow: hidden; border-radius: 16px; color: #fff; display: flex; align-items: center; gap: 14px; padding: 16px; min-height: 104px; }
+    .b-tag { background: linear-gradient(120deg, #14507e, #1f7fa8); } .b-nacht { background: linear-gradient(120deg, #1a2050, #35408c); }
+    .b-morgen { background: linear-gradient(120deg, #8a3c12, #c8641c); } .b-abend { background: linear-gradient(120deg, #4a2259, #a8455f); }
+    .b-essen { background: linear-gradient(120deg, #0d5a4d, #1c8571); }
+    .b-szene { position: absolute; inset: 0; width: 100%; height: 100%; opacity: .55; }
+    .b-ring { position: relative; flex: none; width: 88px; height: 88px; border-radius: 50%; background: rgba(0,0,0,.28); }
+    .b-ring svg { width: 100%; height: 100%; } .b-ring circle { fill: none; stroke-width: 7; }
+    .b-spur { stroke: rgba(255,255,255,.25); } .b-bogen { stroke: #9be7a5; stroke-linecap: round; }
+    .b-ring div { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+    .b-ring b { font-size: 20px; line-height: 22px; } .b-ring span { font-size: 11px; line-height: 13px; }
+    .b-ktext { position: relative; min-width: 0; display: flex; flex-direction: column; gap: 2px; text-shadow: 0 1px 3px rgba(0,0,0,.6); }
+    .b-ktext > span { font-size: 13px; } .b-ktext > b { font-size: 20px; line-height: 25px; } .b-ktext > small { font-size: 13px; line-height: 18px; }
+    .b-punkte { color: #ffd54f; --mdc-icon-size: 20px; }
+    .b-teil h4 { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; font-size: 16px; font-weight: 600; line-height: 22px; }
+    .b-teil h4 ha-icon { --mdc-icon-size: 22px; color: var(--primary-color); }
+    .b-wichtig h4 ha-icon { color: var(--hoch); }
+    .b-kurve { margin-bottom: 12px; }
+    .b-flaeche { position: relative; height: 150px; border-radius: 12px; background: var(--flaeche); }
+    .b-flaeche svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+    .b-band { position: absolute; left: 0; right: 0; background: color-mix(in srgb, var(--gut) 14%, transparent); border: dashed color-mix(in srgb, var(--gut) 60%, transparent); border-width: 1px 0; box-sizing: border-box; }
+    .b-linie { fill: none; stroke-width: 2.5; vector-effect: non-scaling-stroke; stroke-linejoin: round; stroke-linecap: round; }
+    .b-hoch { stroke: var(--hoch); } .b-ziel { stroke: var(--blau); } .b-tief { stroke: var(--tief); }
+    .b-flaeche em { position: absolute; right: 6px; transform: translateY(-100%); font-style: normal; font-size: 11px; line-height: 13px; padding: 0 3px; border-radius: 4px; color: var(--secondary-text-color); background: color-mix(in srgb, var(--card-background-color, #fff) 82%, transparent); }
+    .b-punkt { position: absolute; width: 9px; height: 9px; margin: -4.5px; border-radius: 50%; background: var(--w, var(--blau)); box-shadow: 0 0 0 2px var(--card-background-color, #fff); }
+    .b-marke { position: absolute; font-size: 13px; font-weight: 700; line-height: 16px; transform: translate(-50%, -24px); }
+    .b-marke.ab { transform: translate(-50%, 6px); }
+    .b-zeiten { display: flex; justify-content: space-between; font-size: 11px; color: var(--secondary-text-color); padding: 4px 2px 0; }
+    .w-ziel { --w: var(--gut); } .w-hoch { --w: var(--hoch); } .w-sehrhoch { --w: var(--sehrhoch); } .w-tief { --w: var(--tief); }
+    b.w-ziel, b.w-hoch, b.w-sehrhoch, b.w-tief, .b-marke { color: var(--w); }
+    .b-balken { display: flex; gap: 2px; height: 16px; border-radius: 8px; overflow: hidden; } .b-balken i { min-width: 3px; }
+    .b-legende { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13px; padding-top: 8px; }
+    .b-legende i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; }
+    .v1 { background: #a31515; } .v2 { background: #e57373; } .v3 { background: #43a047; } .v4 { background: #ffb74d; } .v5 { background: #ef6c00; }
+    .i1 { background: #4269d0; } .i2 { background: #26a69a; } .i3 { background: #ab7bd6; } .i4 { background: #ff8a65; }
+    .b-weg { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+    .b-station { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; text-align: center; padding: 8px 4px; border-radius: 12px; background: var(--flaeche); align-self: stretch; }
+    .b-station ha-icon { --mdc-icon-size: 20px; color: var(--secondary-text-color); } .b-station span, .b-station small { font-size: 12px; color: var(--secondary-text-color); }
+    .b-station b { font-size: 22px; line-height: 28px; } .b-pfeil { --mdc-icon-size: 18px; color: var(--secondary-text-color); }
+    .b-gutzeile { display: flex; align-items: center; gap: 8px; padding-top: 10px; font-weight: 500; } .b-gutzeile ha-icon { color: var(--gut); }
+    .b-kacheln { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; }
+    .b-kachel { display: flex; flex-direction: column; align-items: flex-start; padding: 10px 12px; border-radius: 12px; background: var(--flaeche); --k: var(--primary-color); }
+    .b-kachel ha-icon { --mdc-icon-size: 20px; color: var(--k); } .b-kachel b { font-size: 18px; line-height: 25px; } .b-kachel span { font-size: 12px; line-height: 16px; color: var(--secondary-text-color); }
+    .k-gut { --k: var(--gut); background: color-mix(in srgb, var(--gut) 11%, transparent); } .k-hoch { --k: var(--hoch); background: color-mix(in srgb, var(--hoch) 13%, transparent); } .k-tief { --k: var(--tief); background: color-mix(in srgb, var(--tief) 13%, transparent); }
+    .b-grund { display: flex; gap: 12px; padding: 12px; border-radius: 14px; background: color-mix(in srgb, var(--hoch) 9%, transparent); }
+    .b-grund + .b-grund, .b-mehr { margin-top: 10px; }
+    .b-gicon { flex: none; width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center; background: var(--hoch); color: #fff; --mdc-icon-size: 24px; }
+    .b-gtext { flex: 1; min-width: 0; } .b-gtext > b { font-size: 15px; line-height: 21px; } .b-gtext p { margin: 2px 0 0; font-size: 13px; color: var(--secondary-text-color); }
+    .b-tipp { display: flex; gap: 8px; margin-top: 10px; padding: 9px 10px; border-radius: 10px; background: color-mix(in srgb, var(--gut) 17%, var(--card-background-color, transparent)); font-weight: 500; }
+    .b-tipp ha-icon { --mdc-icon-size: 20px; color: var(--gut); }
+    .b-mehr > summary { color: var(--primary-color); } .b-mehr > summary ha-icon { transition: transform .15s; } .b-mehr[open] > summary ha-icon { transform: rotate(180deg); }
+    .b-mehr[open] > summary { margin-bottom: 8px; }
+    .b-phasen { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; }
+    .b-phasen div { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 10px 4px 8px; border-radius: 12px; border-top: 4px solid var(--note); background: color-mix(in srgb, var(--note) 11%, transparent); }
+    .b-phasen ha-icon { --mdc-icon-size: 26px; color: var(--note); } .b-phasen b { font-size: 12.5px; line-height: 18px; max-width: 100%; overflow-wrap: anywhere; } .b-phasen span { font-size: 12px; color: var(--secondary-text-color); } .b-phasen em { font-style: normal; font-size: 12px; font-weight: 600; }
+    .b-ziele { display: flex; flex-direction: column; gap: 6px; }
+    .b-ziele div { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 12px; background: color-mix(in srgb, var(--z) 10%, transparent); }
+    .b-ziele .ja { --z: var(--gut); } .b-ziele .nein { --z: var(--tief); } .b-ziele ha-icon { color: var(--z); --mdc-icon-size: 22px; }
+    .b-ziele span { flex: 1; font-weight: 500; } .b-ziele small { display: block; font-size: 12px; font-weight: 400; color: var(--secondary-text-color); } .b-ziele b { font-size: 17px; }
+    .b-zeile { display: flex; gap: 8px; padding: 4px 0; } .b-zeile ha-icon { --mdc-icon-size: 20px; color: var(--primary-color); }
+    .b-team, .b-gruen { padding: 12px; border-radius: 14px; background: color-mix(in srgb, var(--blau) 12%, transparent); } .b-team h4, .b-gruen h4 { margin-bottom: 4px; }
+    .b-gruen { background: color-mix(in srgb, var(--gut) 13%, transparent); }
+    .b-klein { font-size: 12px; color: var(--secondary-text-color); padding-top: 8px; }
+    .bild { container-type: inline-size; } @container (max-width: 460px) { .b-szene { opacity: .22; } }
+    @media (max-width: 480px) { ha-card { padding: 12px; } .bunt > summary .pfeil { display: none; } }
+  `;
+
+
   if (typeof HTMLElement === "undefined" || typeof customElements === "undefined" || customElements.get(TYP)) {
     if (typeof globalThis !== "undefined") {
       globalThis.diabetesLiveListe = {
         ordnen, titel, tagUeberschrift, tagVerschieben, isoTag, monatsGruppen, monatUnter, monatName, tagTitel, tagUnter,
-        VERSION,
+        bildHtml, dauer, VERSION,
       };
     }
     return;
@@ -1912,7 +2262,7 @@
       this._anzahl = r.liste.length;
       this._eintraege = new Map(r.liste.map((e) => [schluessel(e), e]));
 
-      let html = `<style>${STIL}</style><ha-card>${this._hilfenHtml()}`;
+      let html = `<style>${STIL}${BILD_STIL}</style><ha-card>${this._hilfenHtml()}`;
       if (r.laedt) {
         html += `<div class="hinweis">Tagesberichte werden geladen …</div>`;
       } else if (r.fehler) {
@@ -1991,6 +2341,7 @@
           "Jeder Tagesbericht wertet einen Tag von 0 bis 24 Uhr aus – an den Zielen des internationalen Konsens: über 70 % im Zielbereich 70–180, unter 4 % unter 70, unter 1 % unter 54, unter 5 % über 250 und eine Schwankung (CV) von höchstens 36 %.",
           "Dazu kommen Insulin (Basal, Mahlzeiten, automatische Korrekturen und von Hand), Kohlenhydrate, die Phasen des Tages, die größten Hebel und der GMI der letzten 14 Tage.",
           c.nach_monaten ? `Die letzten ${esc(c.oben)} Tage stehen einzeln, ältere je Monat zum Aufklappen.` : "",
+          BILD_HILFE,
           "Unter jedem aufgeklappten Eintrag: <b>Kopieren</b>, <b>Teilen</b>, <b>Als Aufgabe</b> und <b>Claude fragen</b>.",
         ]);
       }
@@ -2002,6 +2353,7 @@
           "Bewertet werden Zeit im Ziel, Unterzucker und Hochs, mit den 4 Stunden vor dem Schlafen als möglicher Ursache: letzte Mahlzeit, Korrekturen, aktives Insulin, Sensorwechsel. Auch ein Kompressionstief (Liegen auf dem Sensor) wird erkannt.",
           "Einmal ausgewertet, bleibt die Nacht fest: Ein anderes Schlaf-Signal oder ein Neustart von Home Assistant rechnet sie nicht neu.",
           c.offen_nur_ohne ? "Die Nacht bleibt aufgeklappt, bis die erste Auswertung des Tages da ist." : "",
+          BILD_HILFE,
           "Unter jedem aufgeklappten Eintrag: <b>Kopieren</b>, <b>Teilen</b>, <b>Als Aufgabe</b> und <b>Claude fragen</b>.",
         ]);
       }
@@ -2011,6 +2363,7 @@
           "Antippen klappt eine Auswertung auf oder zu; aufgeklappte bleiben offen, auch wenn neue dazukommen.",
           "Jede Auswertung zeigt Verlauf, Bewertung, erkannte Ursachen und Tipps.",
           "Steht eine Auswertung doppelt da, lässt sie sich mit dem Dienst „Auswertung löschen“ (diabetes_live_auswertung.entfernen) entfernen – den Schlüssel liefert „Auswertungen eines Tages“. Sie entsteht danach nicht wieder.",
+          BILD_HILFE,
           "Unter jedem aufgeklappten Eintrag: <b>Kopieren</b>, <b>Teilen</b>, <b>Als Aufgabe</b> und <b>Claude fragen</b>.",
         ]);
       }
@@ -2020,6 +2373,7 @@
           "Eine Mahlzeit wird 4 Stunden danach ausgewertet oder sobald die nächste beginnt: Wert beim Essen und Trend, Spitze, Zeit bis wieder unter 140, Unterzucker danach, Bolus. Mahlzeiten ohne Eingabe erkennt die Auswertung am schnellen Anstieg (mindestens 60 mg/dL in 45 Minuten).",
           "Jede Auswertung hat Verlauf, Bewertung, erkannte Ursachen – etwa Mahlzeit spät eingegeben, Bolus von Hand gekürzt, Anstieg nach Hypo-KH, Sensorwechsel – und Tipps.",
           "Korrekturen von Hand stehen mit Uhrzeit, Menge, Wert und dem Verlauf danach; folgt ein Unterzucker, wird er dem Bolus zugeordnet.",
+          BILD_HILFE,
           "Unter jedem aufgeklappten Eintrag: <b>Kopieren</b>, <b>Teilen</b>, <b>Als Aufgabe</b> und <b>Claude fragen</b>.",
         ]);
       }
@@ -2032,11 +2386,12 @@
       let ersterTag = true;
       for (const gruppe of ordnen(liste, this._cfg.nach_tagen)) {
         if (gruppe.tag) {
-          html += `<div class="tag${ersterTag && !mitKopf ? " erste" : ""}">${esc(tagUeberschrift(gruppe.tag, heute))}</div>`;
+          html += `<div class="tag${ersterTag && !mitKopf ? " erste" : ""}"><ha-icon icon="mdi:calendar-blank-outline"></ha-icon>`
+            + `<span>${esc(tagUeberschrift(gruppe.tag, heute))}</span></div>`;
           ersterTag = false;
         }
         for (const e of gruppe.eintraege) {
-          html += this._eintragHtml(e, this._offen(schluessel(e), erster && neuesteOffen), esc(titel(e, tz)));
+          html += this._eintragHtml(e, this._offen(schluessel(e), erster && neuesteOffen), this._zeile(e, tz));
           erster = false;
         }
       }
@@ -2048,7 +2403,8 @@
       const { einzeln, monate } = monatsGruppen(liste, oben);
       const zeile = (e) => {
         const unter = tagUnter(e);
-        return esc(tagTitel(e)) + (unter ? `<small class="unter">${esc(unter)}</small>` : "");
+        const text = this._cfg.ansicht === "text" ? tagTitel(e) : tagTitel({ ...e, bewertung: "" });
+        return esc(text) + (unter ? `<small class="unter">${esc(unter)}</small>` : "");
       };
       let html = "";
       einzeln.forEach((e, i) => {
@@ -2066,11 +2422,22 @@
       return html;
     }
 
+    /** Beschriftung einer Auswertung: Name und Uhrzeit, darunter das Wichtigste in Kurzform */
+    _zeile(e, tz) {
+      if (this._cfg.ansicht === "text") return esc(titel(e, tz));
+      const unter = e.art === "tag" ? tagUnter(e) : String(e.titel || "").split(" · ").slice(1).join(" · ");
+      return esc(titel({ ...e, bewertung: "" }, tz)) + (unter ? `<small class="unter">${esc(unter)}</small>` : "");
+    }
+
     _eintragHtml(e, offen, kopfHtml) {
-      return `<details class="eintrag"${offen ? " open" : ""} data-k="${esc(schluessel(e))}"><summary>`
-        + `<ha-icon class="pfeil" icon="mdi:chevron-right"></ha-icon>`
-        + `<ha-icon class="symbol" icon="${esc(e.symbol || "mdi:circle-small")}"></ha-icon>`
-        + `<span class="titel">${kopfHtml}</span></summary><div class="inhalt"></div></details>`;
+      const text = this._cfg.ansicht === "text";
+      const symbol = text
+        ? `<ha-icon class="symbol" icon="${esc(e.symbol || "mdi:circle-small")}"></ha-icon>`
+        : `<span class="rund"><ha-icon icon="${esc(phasenIcon(e))}"></ha-icon></span>`;
+      const pille = text || !e.bewertung ? "" : `<span class="pille"><ha-icon icon="${esc(e.symbol)}"></ha-icon>${esc(e.bewertung)}</span>`;
+      return `<details class="eintrag${text ? "" : " bunt"}" style="--note:${farbe(e.farbe)}"${offen ? " open" : ""} data-k="${esc(schluessel(e))}"><summary>`
+        + `<ha-icon class="pfeil" icon="mdi:chevron-right"></ha-icon>${symbol}`
+        + `<span class="titel">${kopfHtml}</span>${pille}</summary><div class="inhalt"></div></details>`;
     }
 
     async _inhalt(d) {
@@ -2078,8 +2445,11 @@
       if (!ziel || ziel.dataset.fertig) return;
       ziel.dataset.fertig = "1";
       const e = this._eintraege.get(d.dataset.k) || {};
+      const tz = this._hass?.config?.time_zone || undefined;
       const text = e.inhalt || e.markdown || e.kurz || "";
-      if (await markdownBereit()) {
+      if (this._cfg.ansicht !== "text" && e.bild) {
+        ziel.innerHTML = bildHtml(e, tz, this._hilfeOffen);
+      } else if (await markdownBereit()) {
         const md = document.createElement("ha-markdown");
         md.breaks = true;
         md.content = text;
@@ -2088,8 +2458,7 @@
         ziel.innerHTML = `<div class="roh">${esc(text)}</div>`;
       }
       // Kopieren, Teilen, Als Aufgabe, Claude fragen – mit dem Text der Auswertung (ohne Markdown-Zeichen)
-      const kopf = d.querySelector(":scope > summary .titel");
-      const titelText = kopf ? kopf.textContent.replace(/\s+/g, " ").trim() : "Auswertung";
+      const titelText = e.art === "tag" ? titel(e, tz) : `${titel(e, tz)} (${datumText(e.beginn, tz)})`;
       ziel.insertAdjacentHTML("beforeend", PebsWeitergeben.knoepfe(this, {
         id: `auswertung:${d.dataset.k}`, titel: titelText, text: ohneMarkdown(text), quelle: HERKUNFT, tags: ["Gesundheit"],
       }, { kompakt: true }));

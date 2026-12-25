@@ -61,4 +61,18 @@ assert.equal(monatName("2026-11"), "November 2026");
 assert.equal(tagTitel(berichte[0]), "Montag, 30.11.2026 · gut");
 assert.equal(tagUnter(berichte[0]), "73 % im Ziel · 0 % unter 70 · Ø 146 · 5 von 5 Zielen");
 
+// Bildansicht: fehlende Werte stören nicht, Texte werden maskiert
+const { bildHtml, dauer } = globalThis.diabetesLiveListe;
+assert.equal(dauer(85), "1 h 25 min");
+assert.equal(dauer(0), "0 min");
+const leer = bildHtml({ art: "nacht", name: "Nacht", note: 2, bewertung: "ok", kurz: "Im Rahmen.", bild: { werte: {}, insulin: {}, nacht: {} } }, TZ);
+assert.ok(leer.includes("Keine Werte") && !/undefined|NaN|null/.test(leer));
+const mahlzeit = bildHtml({
+  art: "mahlzeit", name: "Mittagessen", note: 3, bewertung: "auffällig", beginn: "2026-12-01T12:00:00+00:00", ende: "2026-12-01T16:00:00+00:00",
+  bild: { werte: { im_ziel: 29, min: 70, max: 267, min_unter: 0, min_ueber: 170 }, insulin: { gesamt: 12.2 }, kurve: [[0, 104], [15, 180], [30, 267]],
+    mahlzeit: { start: 104, spitze: 267, spitze_nach_min: 140, fenster_min: 240, wert_nach_fenster: 177 }, mahlzeit_info: { eingegeben: false },
+    gruende: [{ code: "nicht_eingegeben", text: "<b>x</b>", tipp: "Eingeben." }] },
+}, TZ);
+assert.ok(mahlzeit.includes("Essen ohne Eingabe") && mahlzeit.includes("&lt;b&gt;x") && !/undefined|NaN/.test(mahlzeit));
+
 console.log("Karte: alle Prüfungen bestanden");

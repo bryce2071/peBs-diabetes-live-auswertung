@@ -61,7 +61,41 @@ def anzeige(e: dict[str, Any] | None, mit_markdown: bool = True) -> dict[str, An
         kz = e.get("kennzahlen") or {}
         x.update({"im_ziel": kz.get("im_ziel"), "unter": kz.get("unter"), "mittel": kz.get("mittel"),
                   "ziele_erreicht": e.get("ziele_erreicht")})
+    x["bild"] = _bild(e)
     return x
+
+
+BILD_WERTE = ("im_ziel", "unter", "unter_schwer", "ueber", "ueber_schwer", "mittel", "min", "max", "min_unter", "min_ueber", "cv")
+BILD_INSULIN = ("gesamt", "basal", "bolus_mahlzeit", "bolus_auto", "bolus_hand")
+BILD_FELDER = ("tipps", "team", "hinweise", "hand_boli", "hypo_kh", "hypo_kh_anzahl", "kurve")
+BILD_TAG = ("ziele", "ziele_erreicht", "hebel", "gmi", "gmi_vorher", "im_ziel_7_tage", "kh", "mahlzeiten")
+
+
+def _bild(e: dict[str, Any]) -> dict[str, Any]:
+    """Die Werte hinter dem Text, aus denen die Karte ihre Bildansicht zeichnet (Kurve, Kacheln, Farben, Icons).
+
+    Entsteht beim Anzeigen aus der gespeicherten Auswertung – damit haben auch ältere Tage die Bildansicht.
+    """
+    kz, ins = e.get("kennzahlen") or {}, e.get("insulin") or {}
+    b: dict[str, Any] = {
+        "note": e.get("note"),
+        "werte": {s: kz[s] for s in BILD_WERTE if kz.get(s) is not None},
+        "insulin": {s: ins[s] for s in BILD_INSULIN if ins.get(s) is not None},
+    }
+    b.update({s: e[s] for s in BILD_FELDER if e.get(s)})
+    if e.get("art") == "tag":
+        b.update({s: e[s] for s in BILD_TAG if e.get(s) is not None})
+        b["phasen"] = [{s: p.get(s) for s in ("name", "art", "beginn", "bewertung", "note")} for p in e.get("phasen") or []]
+        return b
+    tipps = e.get("tipps") or []
+    b["gruende"] = [
+        {"code": u["code"], "text": u["text"], **({"tipp": TIPPS[u["code"]]} if TIPPS.get(u["code"]) in tipps else {})}
+        for u in e.get("ursachen") or [] if u.get("code") != "gut"
+    ]
+    for s in ("mahlzeit", "mahlzeit_info", "nacht"):
+        if e.get(s):
+            b[s] = e[s]
+    return b
 
 # Schlaf-Signal: Zustände, die „schläft / Handy am Ladegerät“ bzw. „wach“ bedeuten
 SCHLAF_ZUSTAENDE = {"charging", "full", "not_charging", "on", "sleeping", "asleep", "schlaeft", "schläft"}
