@@ -1,5 +1,39 @@
 # Hinweise für Claude
 
+## Überblick
+
+Domain `diabetes_live_auswertung`, Karte `custom:diabetes-live-liste`, Daten in
+`<config>/diabetes_live_auswertung/`. Nur Auswertung, keine Medizinprodukt-Software.
+
+- Holt alle 5 Minuten Daten über `yourloops.daten` (peBs YourLoops) und bewertet jede Phase des Tages: Morgen, Mahlzeiten,
+  Zeiten dazwischen, Abend, Nacht, dazu morgens der Tagesbericht.
+- Schlaf über ein Signal (z. B. Ladezustand des Handys) oder Ersatzzeiten; Push auf Wunsch.
+
+## Thema → Datei
+
+Zuerst hier nachsehen und nur die genannten Dateien öffnen. Pfade unter `custom_components/diabetes_live_auswertung/`; „Karte“ =
+`frontend/diabetes-live-liste.js`. „Einstieg“ sind Klassen und Funktionen
+zum Suchen mit `grep`. Kommt eine Funktion dazu oder zieht sie um, Überblick und Tabelle mitpflegen.
+
+| Thema | Dateien | Einstieg |
+| --- | --- | --- |
+| Ablauf, Speichern, Push | `auswerter.py` | `Auswerter`, `async_lauf`, `_push`, `_push_morgen` |
+| Rechenkern | `logik.py` | `lauf`, `live` |
+| Phasen des Tages, Schlaf und Nacht erkennen | `logik.py` | `tagesphasen`, `schlaf_intervalle`, `nacht_finden` |
+| Mahlzeiten, auch nicht eingegebene | `logik.py` | `eingegebene_mahlzeiten`, `nicht_eingegebene_mahlzeiten` |
+| Bewertung, Ursachen, Tipps | `logik.py` | `auswerten_phase`, `auswerten_nacht`, `_ursache` |
+| Kennzahlen, Insulin | `logik.py` | `kennzahlen`, `insulin`, `iob_bei` |
+| Tagesbericht | `logik.py`, `auswerter.py` | `tagesbericht`, `async_tagesberichte` |
+| Sensoren | `sensor.py` | `PhaseSensor`, `MorgenSensor`, `VerlaufSensor` |
+| Dateien je Tag | `speicher.py` | `tag_lesen`, `tag_ergaenzen` |
+| Einrichtung: Push, Schlaf-Signal | `config_flow.py` | `_schema` |
+| Karte: Bildansicht einer Auswertung | Karte | `phasenBild`, `tagBild`, `kurveHtml` |
+| Karte: Tage, Monate, Hilfe | Karte | `_auswertungenHtml`, `_tageHtml`, `monatsGruppen` |
+
+Zeiten aus `yourloops.daten` sind UTC. Ändert sich der Dienst, im Repo peBs-yourloops-getter mitziehen.
+
+Tests: `python -m pytest -q tests`.
+
 ## Versionsnummern und Releases
 
 - Jede Änderung an `custom_components/` bekommt eine neue Versionsnummer `x.y.z`: Fehlerbehebung → z, neue Funktion → y, große Umstellung → x.
