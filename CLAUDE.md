@@ -157,3 +157,13 @@ Tests: `python -m pytest -q tests`.
   Karte nicht mitzählt.
 - Hier: keine Reiter – Zahl am Kopf jeder Auswertung (`auswertung:<schluessel>`, auch zugeklappt), als Summe an der Tagesüberschrift und am Monat; `_zeichnen` zeichnet neu, wenn sich `claude_schluessel` am Sensor des Assistenten ändert (Teil von `v` und der Signatur). Gesundheitsdaten gehen dabei nicht weiter – die Zahl kommt allein aus Kennungen. Hilfe: Punkt in „Wichtig zu wissen“.
 - Neue Einträge mit „Claude fragen“ bekommen die Zahl ebenso, neue Bereiche die Summe ihrer Einträge.
+
+## Veröffentlichung: Lizenz, Haftungsausschluss, keine echten Daten
+
+Das Repo ist öffentlich. Seit 6.12.2026 gilt (so für alle peBs-Repos festgelegt):
+
+- Lizenz MIT (Datei `LICENSE`). Die README endet mit dem Abschnitt „Haftungsausschluss“ (privates Hobbyprojekt,
+  kostenlos und ohne Gewähr, Nutzung auf eigene Gefahr, darunter eine englische Zeile) – beim Überarbeiten der
+  README stehen lassen.
+- Tests, Beispiele und Kommentare nur mit erfundenen Namen und Orten (z. B. „Musterstadt“): keine echten Namen,
+  Adressen, Koordinaten, Kennzeichen, Vertrags- oder Versichertennummern, Zugangsdaten oder Messwerte.
