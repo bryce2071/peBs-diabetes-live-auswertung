@@ -7,7 +7,8 @@ Domain `diabetes_live_auswertung`, Karte `custom:diabetes-live-liste`, Daten in
 
 - Holt alle 5 Minuten Daten über `yourloops.daten` (peBs YourLoops) und bewertet jede Phase des Tages: Morgen, Mahlzeiten,
   Zeiten dazwischen, Abend, Nacht, dazu morgens der Tagesbericht.
-- Schlaf über ein Signal (z. B. Ladezustand des Handys) oder Ersatzzeiten; Push auf Wunsch.
+- Schlaf über ein Signal (seit 08.12.2026 der Schalter von Sleep as Android, vorher Ladezustand des Handys) oder
+  Ersatzzeiten; ausgewertete Nächte bleiben fest; Push auf Wunsch.
 
 ## Thema → Datei
 
@@ -20,6 +21,8 @@ zum Suchen mit `grep`. Kommt eine Funktion dazu oder zieht sie um, Überblick un
 | Ablauf, Speichern, Push | `auswerter.py` | `Auswerter`, `async_lauf`, `_push`, `_push_morgen` |
 | Rechenkern | `logik.py` | `lauf`, `live` |
 | Phasen des Tages, Schlaf und Nacht erkennen | `logik.py` | `tagesphasen`, `schlaf_intervalle`, `nacht_finden` |
+| Schlaf-Signal: Name, feste Nächte, Lauf auslassen | `auswerter.py`, `logik.py` | `schlaf_quelle_text`, `_signal_verlauf`, `naechte_neu` |
+| Auswertung löschen (Dienst `entfernen`) | `__init__.py`, `auswerter.py`, `speicher.py` | `_entfernen`, `async_entfernen`, `tag_entfernen` |
 | Mahlzeiten, auch nicht eingegebene | `logik.py` | `eingegebene_mahlzeiten`, `nicht_eingegebene_mahlzeiten` |
 | Bewertung, Ursachen, Tipps | `logik.py` | `auswerten_phase`, `auswerten_nacht`, `_ursache` |
 | Kennzahlen, Insulin | `logik.py` | `kennzahlen`, `insulin`, `iob_bei` |
@@ -33,6 +36,34 @@ zum Suchen mit `grep`. Kommt eine Funktion dazu oder zieht sie um, Überblick un
 Zeiten aus `yourloops.daten` sind UTC. Ändert sich der Dienst, im Repo peBs-yourloops-getter mitziehen.
 
 Tests: `python -m pytest -q tests`.
+
+## Schlaf-Signal und feste Nächte (ab 1.4.1)
+
+- **Wunsch des Nutzers (07.12.2026):** Schlaf über Sleep as Android erkennen, die Erkennung übers Aufladen des Handys
+  vorübergehend aus. Seit 08.12.2026 steht in der Option `schlaf_signal` der Schalter
+  `input_boolean.schlaf_signal_sleep_as_android`. Ihn setzt in Home Assistant die Automation „Schlaf-Signal aus Sleep as
+  Android“: an bei Tracking gestartet/fortgesetzt, aus bei gestoppt oder Wecker-Ende, Sicherheits-Aus um 13 Uhr
+  (= „Morgenbericht spätestens“; die App wiederholt verlorene Webhooks nicht). Vorher: `sensor.pits_pixel10fold_battery_state`
+  (lädt = schläft). Ist die Option leer, nimmt `schlaf_signal_vorschlag` den Ladezustand des ersten Push-Handys – zum
+  Abschalten der Ladeerkennung also immer ein Signal eintragen.
+- „Erkannt über“: `schlaf_quelle_text` gibt `logik` den Namen des Signals als `schlaf_quelle` mit (Ladezustand bzw.
+  `_is_charging` → „Handy am Ladegerät“, sonst der Anzeigename); bei der spätestens-Zeit heißt es „Schlaf-Signal noch an“.
+- Feste Nächte: Eine Nacht mit `wach` ≤ jetzt kommt aus `logik.lauf` als `naechte_neu` und landet in `zustand.json` unter
+  `naechte` (Datum des Aufstehens → bett, wach, quelle, sicher); danach bestimmt sie `nacht_finden(…, fest)` nicht neu.
+  Grund: Die Schlüssel hängen am Beginn (`morgen-<wach>`, `nacht-<bett>`); las sich das Signal später anders
+  (Signalwechsel, Lücke, Lauf beim Neustart), entstanden Nacht und Morgen doppelt. „Neu berechnen“ verwirft auch die
+  festen Nächte von gestern und heute.
+- Kein Lauf, solange Home Assistant herunterfährt (`hass.is_stopping`) oder der Recorder den Verlauf des Signals nicht
+  liefert (`_signal_verlauf` gibt `None`, Status „wartet“). So waren die falschen Einträge vom 02.12. (14:37) und 07.12.
+  (11:56) entstanden: Läufe beim Neustart rechneten mit den Ersatzzeiten. Ohne Recorder zählt nur der aktuelle Zustand.
+- Dienst `entfernen` (Datum + Schlüssel aus `auswertungen`) löscht einzelne gespeicherte Auswertungen; der Schlüssel
+  bleibt in `gemeldet`, damit sie nicht wieder entsteht, und fällt aus `historie`. Am 08.12.2026 so die sechs falschen
+  Einträge vom 01., 02., 06. und 07.12. gelöscht.
+- Karte (1.4.2): `_signalName` liest `schlaf_signal` am Status-Sensor `sensor.diabetes_live_status` und nennt das Signal
+  in den zugeklappten Erklärungen („Wichtig zu wissen“, Nacht, Heute; „Auswertung löschen“ im Verlauf). Ändert sich am
+  Schlaf-Signal etwas, dort und in der zugeklappten Erklärung im Dashboard „Gesundheit“ (Tab „Verlauf“ → Status)
+  mitpflegen.
+- Tests: `test_ausgewertete_nacht_bleibt_bei_signalwechsel`, `test_schlaf_quelle_im_text`.
 
 ## Bildansicht (seit 1.9.0)
 
