@@ -34,6 +34,16 @@ Zeiten aus `yourloops.daten` sind UTC. Ändert sich der Dienst, im Repo peBs-you
 
 Tests: `python -m pytest -q tests`.
 
+## Bildansicht (seit 1.9.0)
+
+- **Wunsch des Nutzers (25.12.2026):** kein Fließtext, sondern Bilder, Farben, Icons, Überschriften und Absätze, das Wichtigste
+  hervorgehoben – sonst liest er es nicht. Die linke Spalte „Jetzt“ in „Diabetes Live“ gefällt ihm und bleibt, wie sie ist.
+- `logik.anzeige` legt die Werte hinter dem Text als `bild` bei (`_bild`), erzeugt beim Anzeigen aus der gespeicherten
+  Auswertung – so haben auch ältere Tage die Ansicht. Die Karte zeichnet daraus `bildHtml` (`tagBild`, `phasenBild`): Kopfbild
+  je Tageszeit (`szene`) mit Ring, Glukosekurve, Gründe mit Icon und Schlagwort (`GRUND`), Kacheln und Balken.
+- Neue Ursache in `logik.py` → auch in `GRUND` (Icon, Schlagwort) eintragen, sonst steht dort nur „Auffällig“.
+- `inhalt`/`markdown` bleiben: Kopieren, Teilen, Fragen und `ansicht: text` nutzen sie, ebenso Einträge ohne `bild`.
+
 ## Versionsnummern und Releases
 
 - Jede Änderung an `custom_components/` bekommt eine neue Versionsnummer `x.y.z`: Fehlerbehebung → z, neue Funktion → y, große Umstellung → x.
