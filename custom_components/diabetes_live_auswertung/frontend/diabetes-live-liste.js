@@ -28,7 +28,7 @@
  */
 
 (() => {
-  const VERSION = "1.9.1";
+  const VERSION = "1.10.0";
   const HERKUNFT = "peBs Diabetes-Live-Auswertung";
   const TYP = "diabetes-live-liste";
   const DOMAIN = "diabetes_live_auswertung";
@@ -1939,6 +1939,7 @@
             kontext: PebsWeitergeben.kuerzen([e.titel, e.text].filter(Boolean).join("\n\n"), 4000), text, wann,
             ...(stunden ? { stunden: Number(stunden) } : {}), pfad: `${window.location.pathname}${window.location.search}`.slice(0, 300),
             ...(f.auf ? { antwort_auf: f.auf } : {}), ...(e.erledigen ? { erledigen: e.erledigen } : {}),
+            ...(PebsWeitergeben.reiterVon(karte) ? { reiter: PebsWeitergeben.reiterVon(karte) } : {}),
           },
         });
         const a = (r && r.response) || {};
@@ -1952,6 +1953,77 @@
       } finally {
         el.disabled = false;
       }
+    }
+
+    // ---- Fragen an Claude zählen (orange Zahl am Eintrag, am Bereich und am Reiter)
+
+    static reiterVon(karte) {
+      try {
+        const r = karte && typeof karte.pebsReiter === "function" ? karte.pebsReiter() : "";
+        const t = String(r || "").trim();
+        return /^[^\s<>"'`\\/?#&]{1,40}$/.test(t) ? t : "";
+      } catch (x) {
+        return "";
+      }
+    }
+
+    static claudeWerte(karte) {
+      const h = karte && karte._hass;
+      const st = h && h.states && h.states[PebsWeitergeben.CLAUDE_SENSOR];
+      return (st && st.attributes) || {};
+    }
+
+    static claudeOffen(karte, ...eintraege) {
+      const s = PebsWeitergeben.claudeWerte(karte).claude_schluessel;
+      if (!s || typeof s !== "object") return 0;
+      return eintraege.flat(4).filter(Boolean).reduce((n, e) => {
+        const k = typeof e === "string" ? e : PebsWeitergeben.schluessel(e);
+        return n + (Number(s[k]) || 0);
+      }, 0);
+    }
+
+    static claudeAnzahl(karte, quelle, ...ids) {
+      return PebsWeitergeben.claudeOffen(karte, ids.flat(4).filter((id) => id !== undefined && id !== null && id !== "").map((id) => ({ id: String(id), quelle })));
+    }
+
+    static claudeJeReiter(karte, quelle, reiter = [], rest = reiter[0]) {
+      const r = PebsWeitergeben.claudeWerte(karte).claude_reiter;
+      const q = r && typeof r === "object" && r[quelle] && typeof r[quelle] === "object" ? r[quelle] : {};
+      const aus = {};
+      reiter.forEach((x) => { aus[x] = 0; });
+      Object.entries(q).forEach(([x, n]) => {
+        const ziel = Object.prototype.hasOwnProperty.call(aus, x) ? x : rest;
+        if (ziel !== undefined) aus[ziel] = (aus[ziel] || 0) + (Number(n) || 0);
+      });
+      return aus;
+    }
+
+    static claudeReiter(karte, quelle, reiter) {
+      const r = PebsWeitergeben.claudeWerte(karte).claude_reiter;
+      const q = r && typeof r === "object" ? r[quelle] : null;
+      if (!q || typeof q !== "object") return 0;
+      if (reiter === undefined || reiter === null) return Object.values(q).reduce((n, x) => n + (Number(x) || 0), 0);
+      return Number(q[String(reiter)]) || 0;
+    }
+
+    static claudeZahl(karte, n, opt = {}) {
+      const z = Number(n) || 0;
+      if (z <= 0) return "";
+      if (karte) PebsWeitergeben.binden(karte);
+      const titel = opt.titel || `${z === 1 ? "1 Frage" : `${z} Fragen`} an Claude – offen oder die Antwort noch nicht gesehen`;
+      return `<span class="pebs-claude-zahl" title="${PebsWeitergeben.esc(titel)}"><ha-icon icon="mdi:chat-question-outline"></ha-icon>${z > 99 ? "99+" : z}</span>`;
+    }
+
+    static claudeNeu(karte, hass) {
+      const st = hass && hass.states && hass.states[PebsWeitergeben.CLAUDE_SENSOR];
+      if (!karte || karte.__pebsClaudeObj === st) return false;
+      karte.__pebsClaudeObj = st;
+      const a = (st && st.attributes) || {};
+      const stand = JSON.stringify([a.claude_schluessel || null, a.claude_reiter || null]);
+      const erst = karte.__pebsClaudeStand === undefined;
+      if (karte.__pebsClaudeStand === stand) return false;
+      karte.__pebsClaudeStand = stand;
+      return !erst;
     }
 
     static zeitText(iso) {
@@ -2089,7 +2161,12 @@
   PebsWeitergeben.fragenCache = new Map(); // Herkunft → { zeit, liste, darf, sofort, naechster, laedt, karten, uhr }
   PebsWeitergeben.hinweise = new Map(); // Schlüssel → Hinweis nach dem Senden
   PebsWeitergeben.neuGezeigt = new Set(); // Antworten, die beim Zeigen neu waren (bleiben bis zum Neuladen markiert)
-  PebsWeitergeben.STIL = `.pebs-wg { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin:8px 0 2px; }
+  PebsWeitergeben.CLAUDE_SENSOR = "sensor.pebs_assistent_in_arbeit"; // Zahlen der Fragen an Claude (Assistent ab 1.97.0)
+  PebsWeitergeben.STIL = `.pebs-claude-zahl { display:inline-flex; align-items:center; justify-content:center; gap:2px; box-sizing:border-box;
+      min-width:20px; height:20px; padding:0 6px 0 4px; margin-inline-start:6px; border-radius:10px; font-size:12px; font-weight:600; line-height:1;
+      letter-spacing:0; vertical-align:middle; flex:none; white-space:nowrap; background:var(--accent-color, #ff9800); color:var(--text-accent-color, #fff); }
+    .pebs-claude-zahl ha-icon { --mdc-icon-size:13px; width:13px; height:13px; display:inline-flex; flex:none; margin:0; color:inherit; }
+    .pebs-wg { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin:8px 0 2px; }
     .pebs-wg .pebs-wg-knopf.pebs-wg-knopf { all:unset; box-sizing:border-box; display:inline-flex; align-items:center; gap:5px; min-height:30px;
       padding:4px 12px; margin:0; border-radius:16px; border:1px solid var(--divider-color, #ddd); font:inherit; font-size:.85rem; line-height:1.2;
       white-space:nowrap; color:var(--primary-color, #03a9f4); background:transparent; cursor:pointer; -webkit-user-select:none; user-select:none; }
@@ -2249,14 +2326,15 @@
       // schneller Vergleich: dieselben Objekte wie beim letzten Mal → nichts zu tun
       const quelle = this._cfg.quelle === "tagesberichte" ? this._tb : this._hass.states[this._cfg.entity];
       const ohne = this._cfg.offen_nur_ohne ? this._hass.states[this._cfg.offen_nur_ohne] : null;
-      const v = [quelle, ohne, heute, this._tbFehler];
+      const claude = this._hass.states[PebsWeitergeben.CLAUDE_SENSOR]; // orange Zahlen der Fragen an Claude (ab 1.10.0)
+      const v = [quelle, ohne, heute, this._tbFehler, claude];
       if (this._vorher && v.every((x, i) => x === this._vorher[i])) return;
       this._vorher = v;
 
       const r = this._liste();
       const kopf = this._cfg.kopf ? String(this._cfg.kopf).replace(/\{(\w+)\}/g, (_, k) => r.attr[k] ?? "") : "";
       const neuesteOffen = this._neuesteOffen();
-      const signatur = JSON.stringify([r.liste, r.laedt, r.fehler, r.fehlt, kopf, neuesteOffen, heute]);
+      const signatur = JSON.stringify([r.liste, r.laedt, r.fehler, r.fehlt, kopf, neuesteOffen, heute, claude?.attributes?.claude_schluessel || null]);
       if (signatur === this._signatur) return;
       this._signatur = signatur;
       this._anzahl = r.liste.length;
@@ -2326,6 +2404,7 @@
       const signal = this._signalName();
       const derzeit = signal ? ` (eingestellt: <b>${esc(signal)}</b>)` : "";
       const allgemein = () => this._hilfe("allgemein", "Wichtig zu wissen", [
+        "<b>Fragen an Claude als orange Zahl (neu in 1.10):</b> Fragst du Claude unter einer Auswertung, steht eine orange Zahl mit Sprechblase an der Auswertung (auch zugeklappt), am Tag bzw. Monat darüber und am Knopf „Claude fragen“ – vom Absenden, bis du die Antwort gesehen hast. Links im Menü zählt sie unter „Fragen an Claude“ (peBs Menü-Zahlen, ausgeschaltet grau).",
         "<b>Nach einem Neustart (neu in 1.9.1):</b> Neu eingelesen wird erst, wenn Home Assistant fertig gestartet ist – ein paar Minuten danach ist alles aktuell. So hält das Einlesen den Start nicht auf.",
         "Ausgewertet werden die Daten des DBLG1-Systems, die peBs YourLoops alle 5 Minuten nach Home Assistant holt. Der Tag wird in Phasen zerlegt – Nacht, Morgen, Mahlzeiten, die Zeiten dazwischen und der Abend –, dazu kommt morgens der Tagesbericht für gestern.",
         "<b>Nur zur Auswertung</b>: keine Medizinprodukt-Software und keine Therapieempfehlungen. Die Tipps betreffen das Verhalten – Eingabe, Timing, Hypo-Behandlung, Sensorwechsel. Änderungen an Insulin oder an den DBLG1-Einstellungen werden nie vorgeschlagen; wiederkehrende Muster stehen als Frage fürs Diabetesteam da.",
@@ -2388,7 +2467,7 @@
       for (const gruppe of ordnen(liste, this._cfg.nach_tagen)) {
         if (gruppe.tag) {
           html += `<div class="tag${ersterTag && !mitKopf ? " erste" : ""}"><ha-icon icon="mdi:calendar-blank-outline"></ha-icon>`
-            + `<span>${esc(tagUeberschrift(gruppe.tag, heute))}</span></div>`;
+            + `<span>${esc(tagUeberschrift(gruppe.tag, heute))}</span>${PebsWeitergeben.claudeZahl(this, PebsWeitergeben.claudeAnzahl(this, HERKUNFT, gruppe.eintraege.map((e) => `auswertung:${schluessel(e)}`)))}</div>`;
           ersterTag = false;
         }
         for (const e of gruppe.eintraege) {
@@ -2415,7 +2494,7 @@
         const k = `monat|${g.monat}`;
         html += `<details class="monat"${this._offen(k, false) ? " open" : ""} data-k="${esc(k)}"><summary>`
           + `<ha-icon class="pfeil" icon="mdi:chevron-right"></ha-icon><ha-icon class="symbol" icon="mdi:calendar-month-outline"></ha-icon>`
-          + `<span class="titel">${esc(monatName(g.monat))}<small class="unter">${esc(monatUnter(g))}</small></span>`
+          + `<span class="titel">${esc(monatName(g.monat))}<small class="unter">${esc(monatUnter(g))}</small></span>${PebsWeitergeben.claudeZahl(this, PebsWeitergeben.claudeAnzahl(this, HERKUNFT, g.eintraege.map((e) => `auswertung:${schluessel(e)}`)))}`
           + `</summary><div class="monat-inhalt">`;
         for (const e of g.eintraege) html += this._eintragHtml(e, this._offen(schluessel(e), false), zeile(e));
         html += "</div></details>";
@@ -2438,7 +2517,7 @@
       const pille = text || !e.bewertung ? "" : `<span class="pille"><ha-icon icon="${esc(e.symbol)}"></ha-icon>${esc(e.bewertung)}</span>`;
       return `<details class="eintrag${text ? "" : " bunt"}" style="--note:${farbe(e.farbe)}"${offen ? " open" : ""} data-k="${esc(schluessel(e))}"><summary>`
         + `<ha-icon class="pfeil" icon="mdi:chevron-right"></ha-icon>${symbol}`
-        + `<span class="titel">${kopfHtml}</span>${pille}</summary><div class="inhalt"></div></details>`;
+        + `<span class="titel">${kopfHtml}</span>${PebsWeitergeben.claudeZahl(this, PebsWeitergeben.claudeAnzahl(this, HERKUNFT, `auswertung:${schluessel(e)}`))}${pille}</summary><div class="inhalt"></div></details>`;
     }
 
     async _inhalt(d) {
