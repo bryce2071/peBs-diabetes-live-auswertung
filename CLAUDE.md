@@ -44,7 +44,7 @@ Tests: `python -m pytest -q tests`.
   vorübergehend aus. Seit 08.12.2026 steht in der Option `schlaf_signal` der Schalter
   `input_boolean.schlaf_signal_sleep_as_android`. Ihn setzt in Home Assistant die Automation „Schlaf-Signal aus Sleep as
   Android“: an bei Tracking gestartet/fortgesetzt, aus bei gestoppt oder Wecker-Ende, Sicherheits-Aus um 13 Uhr
-  (= „Morgenbericht spätestens“; die App wiederholt verlorene Webhooks nicht). Vorher: `sensor.pits_pixel10fold_battery_state`
+  (= „Morgenbericht spätestens“; die App wiederholt verlorene Webhooks nicht). Vorher: der Ladezustand seines Handys (Sensor `…_battery_state`)
   (lädt = schläft). Ist die Option leer, nimmt `schlaf_signal_vorschlag` den Ladezustand des ersten Push-Handys – zum
   Abschalten der Ladeerkennung also immer ein Signal eintragen.
 - „Erkannt über“: `schlaf_quelle_text` gibt `logik` den Namen des Signals als `schlaf_quelle` mit (Ladezustand bzw.
