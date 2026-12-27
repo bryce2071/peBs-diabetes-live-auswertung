@@ -32,6 +32,7 @@ zum Suchen mit `grep`. Kommt eine Funktion dazu oder zieht sie um, Überblick un
 | Einrichtung: Push, Schlaf-Signal | `config_flow.py` | `_schema` |
 | Karte: Bildansicht einer Auswertung | Karte | `phasenBild`, `tagBild`, `kurveHtml` |
 | Karte: Tage, Monate, Hilfe | Karte | `_auswertungenHtml`, `_tageHtml`, `monatsGruppen` |
+| ✕ zum Leeren im Textfeld von „Claude fragen“ (gemeinsamer Baustein) | Karte | `PebsLeeren`, `PebsLeeren.anbinden` |
 
 Zeiten aus `yourloops.daten` sind UTC. Ändert sich der Dienst, im Repo peBs-yourloops-getter mitziehen.
 
@@ -106,6 +107,34 @@ Tests: `python -m pytest -q tests`.
 - `PebsPosition` ab 1.8.1: fängt `wurzel.innerHTML = …` ab und hält die Höhe der Karte, bis die neue `ha-card` ihren
   Inhalt zeigt (Lit zeichnet erst im nächsten Microtask – vorher rollte die Seite beim Tippen ganz nach oben); beim
   Tippen gelten zuerst Elemente mit `data-…`/`id`, dann erst Klassen. Gleich in allen peBs-Karten (seit 24.12.2026).
+
+## ✕ zum Leeren (ab 1.11.0, gemeinsamer Baustein)
+
+- Wunsch des Nutzers (8.12.2026): in jedem Eingabe- und Suchfeld ein ✕ zum Löschen des Eingetippten; hier
+  nachgerüstet am 28.12.2026 (sein „Ja“ vom 27.12.2026) – einziges Eingabefeld der Karte ist das Textfeld von
+  „Claude fragen“ bzw. „Antworten“ (Baustein „Weitergeben“). `PebsLeeren` in
+  `custom_components/diabetes_live_auswertung/frontend/diabetes-live-liste.js` steht vor „Markieren und kopieren“ und ist in allen peBs-Karten mit Eingabefeldern gleich (am
+  8.12.2026 in 14 Repos eingebaut, am 28.12.2026 in Portainer-Updates, Warmwasser, Leasingrechner, Diabetes-Live
+  und Diabetes-Auswertung) – Änderungen in allen Karten mitziehen; für neue Karten unverändert aus einer
+  bestehenden nehmen.
+  Eingebunden mit `PebsLeeren.anbinden(this.shadowRoot)` direkt nach `new PebsMarkieren(…)`. Neue Felder brauchen nichts: Der Baustein kennzeichnet sie selbst (MutationObserver, Attribut `data-pebs-x`).
+- Verhalten: Steht etwas im Feld, zeigt es rechts ein ✕ – in Suchfeldern immer (`type="search"` oder „such“, „search“,
+  „filter“ in Name, Klasse, Platzhalter bzw. `data-*` → `data-pebs-x="suche"`), in anderen Feldern nur mit Fokus, am
+  Rechner auch beim Darüberfahren. Schmale Felder (unter 110 px, `data-pebs-x-eng`) bekommen ein kleineres ✕,
+  mehrzeilige eins oben rechts (links vom Rollbalken). Tipp aufs ✕: Feld leer, `input` sofort, `change` beim Verlassen
+  des Felds wie beim Tippen – oder sofort, wenn es nicht ausgewählt war; ein nicht ausgewähltes Suchfeld bekommt dabei
+  keinen Fokus (am Handy geht keine Tastatur auf). Strg+Z gleich danach holt den Text zurück.
+- Technik: Das ✕ ist ein Hintergrundbild im Feld (kein zusätzliches Element, das Layout bleibt); der Tipp in seinen
+  Bereich wird in der Capture-Phase der Wurzel abgefangen (`pointerdown`, `mousedown`, `click`). Felder ohne Platzhalter
+  bekommen `placeholder=" "`, damit `:placeholder-shown` „leer“ erkennt.
+- Neu im Baustein (28.12.2026, Stand dieser Karte): Kommt kein `pointerdown` an, prüft `mousedown` den Tipp.
+  Grund: Am Handy schluckt der Griff zum Vergrößern eines Textfelds (unten rechts, für Finger rund 30 px groß)
+  die Berührung; bei niedrigen Textfeldern (etwa 2 Zeilen ohne `min-height`) liegt das ✕ darin, nur
+  `mousedown` und `click` kommen an. Das Textfeld von „Claude fragen“ (`min-height:54px`) war nicht betroffen.
+  In den Karten vom 8.12.2026 fehlt das noch.
+- Ohne ✕ bleiben Datum und Uhrzeit, Haken, Schieber und Dateiauswahl, schreibgeschützte Felder und Felder mit
+  `data-pebs-x="aus"` – für Felder mit eigenem Knopf zum Leeren (hier keins).
+- Erklärt zugeklappt unter „Wichtig zu wissen“ (Punkt „✕ zum Leeren“).
 
 ## Zeitgeber erst nach dem Start (ab 1.9.1, gemeinsamer Baustein)
 
