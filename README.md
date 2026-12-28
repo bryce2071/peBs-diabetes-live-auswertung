@@ -1,7 +1,7 @@
 # peBs Diabetes-Live-Auswertung für Home Assistant
 
 Wertet die Daten eines **DBLG1-Systems (Diabeloop)** laufend aus, die
-[peBs YourLoops (DBLG1)](https://github.com/bryce2071/peBs-yourloops-getter) alle 5 Minuten nach Home Assistant
+[peBs YourLoops (DBLG1)](https://github.com/bryce2071/peBs-ha-yourloops-live-importer) alle 5 Minuten nach Home Assistant
 holt. Der Tag wird in Phasen zerlegt, und jede Phase bekommt eine Auswertung mit **Verlauf, Bewertung, erkannten
 Ursachen und Tipps**. Die Auswertungen werden in Home Assistant gespeichert, in Sensoren angezeigt und auf Wunsch
 als Push gemeldet.
@@ -55,7 +55,7 @@ lesbar, z. B. beim Neustart von Home Assistant, wird der Lauf ausgelassen. Einze
 ## Voraussetzungen
 
 - Home Assistant 2025.10 oder neuer.
-- [peBs YourLoops (DBLG1)](https://github.com/bryce2071/peBs-yourloops-getter) ab Version **3.1.0** (Dienst
+- [peBs YourLoops (DBLG1)](https://github.com/bryce2071/peBs-ha-yourloops-live-importer) ab Version **3.1.0** (Dienst
   `yourloops.daten`).
 - Für Push-Nachrichten die Companion-App.
 

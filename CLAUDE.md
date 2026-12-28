@@ -34,7 +34,7 @@ zum Suchen mit `grep`. Kommt eine Funktion dazu oder zieht sie um, Überblick un
 | Karte: Tage, Monate, Hilfe | Karte | `_auswertungenHtml`, `_tageHtml`, `monatsGruppen` |
 | ✕ zum Leeren im Textfeld von „Claude fragen“ (gemeinsamer Baustein) | Karte | `PebsLeeren`, `PebsLeeren.anbinden` |
 
-Zeiten aus `yourloops.daten` sind UTC. Ändert sich der Dienst, im Repo peBs-yourloops-getter mitziehen.
+Zeiten aus `yourloops.daten` sind UTC. Ändert sich der Dienst, im Repo peBs-ha-yourloops-live-importer mitziehen.
 
 Tests: `python -m pytest -q tests`.
 
