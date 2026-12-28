@@ -127,11 +127,11 @@ Tests: `python -m pytest -q tests`.
 - Technik: Das ✕ ist ein Hintergrundbild im Feld (kein zusätzliches Element, das Layout bleibt); der Tipp in seinen
   Bereich wird in der Capture-Phase der Wurzel abgefangen (`pointerdown`, `mousedown`, `click`). Felder ohne Platzhalter
   bekommen `placeholder=" "`, damit `:placeholder-shown` „leer“ erkennt.
-- Neu im Baustein (28.12.2026, Stand dieser Karte): Kommt kein `pointerdown` an, prüft `mousedown` den Tipp.
+- Neu im Baustein (28.12.2026): Kommt kein `pointerdown` an, prüft `mousedown` den Tipp.
   Grund: Am Handy schluckt der Griff zum Vergrößern eines Textfelds (unten rechts, für Finger rund 30 px groß)
   die Berührung; bei niedrigen Textfeldern (etwa 2 Zeilen ohne `min-height`) liegt das ✕ darin, nur
   `mousedown` und `click` kommen an. Das Textfeld von „Claude fragen“ (`min-height:54px`) war nicht betroffen.
-  In den Karten vom 8.12.2026 fehlt das noch.
+  Seit 28.12.2026 in allen peBs-Karten mit dem Baustein.
 - Ohne ✕ bleiben Datum und Uhrzeit, Haken, Schieber und Dateiauswahl, schreibgeschützte Felder und Felder mit
   `data-pebs-x="aus"` – für Felder mit eigenem Knopf zum Leeren (hier keins).
 - Erklärt zugeklappt unter „Wichtig zu wissen“ (Punkt „✕ zum Leeren“).
