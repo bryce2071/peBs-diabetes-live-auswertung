@@ -28,7 +28,7 @@
  */
 
 (() => {
-  const VERSION = "1.11.1";
+  const VERSION = "1.11.2";
   const HERKUNFT = "peBs Diabetes-Live-Auswertung";
   const TYP = "diabetes-live-liste";
   const DOMAIN = "diabetes_live_auswertung";
@@ -2834,7 +2834,7 @@
       type: TYP,
       name: "Diabetes-Live: Auswertungen",
       description: "Auswertungen und Tagesberichte der peBs Diabetes-Live-Auswertung als aufklappbare Liste.",
-      documentationURL: "https://github.com/bryce2071/peBs-diabetes-live-auswertung",
+      documentationURL: "https://github.com/bryce2071/peBs-ha-diabetes-live-auswertung",
     });
   }
   console.info(`%c DIABETES-LIVE-LISTE %c ${VERSION} `, "color:#fff;background:#03a9f4", "color:#03a9f4");

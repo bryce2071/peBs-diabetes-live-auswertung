@@ -14,11 +14,11 @@
     "frontend",
     "http"
   ],
-  "documentation": "https://github.com/bryce2071/peBs-diabetes-live-auswertung",
+  "documentation": "https://github.com/bryce2071/peBs-ha-diabetes-live-auswertung",
   "integration_type": "service",
   "iot_class": "calculated",
-  "issue_tracker": "https://github.com/bryce2071/peBs-diabetes-live-auswertung/issues",
+  "issue_tracker": "https://github.com/bryce2071/peBs-ha-diabetes-live-auswertung/issues",
   "requirements": [],
   "single_config_entry": true,
-  "version": "1.11.1"
+  "version": "1.11.2"
 }

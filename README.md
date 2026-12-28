@@ -62,7 +62,7 @@ lesbar, z. B. beim Neustart von Home Assistant, wird der Lauf ausgelassen. Einze
 ## Installation
 
 1. **Einstellungen → Marketplace → ⋮ → Benutzerdefinierte Repositories** und
-   `https://github.com/bryce2071/peBs-diabetes-live-auswertung` als **Integration** hinzufügen.
+   `https://github.com/bryce2071/peBs-ha-diabetes-live-auswertung` als **Integration** hinzufügen.
 2. „peBs Diabetes-Live-Auswertung“ installieren und Home Assistant neu starten.
 3. **Einstellungen → Geräte & Dienste → Integration hinzufügen → peBs Diabetes-Live-Auswertung**. Push-Ziele und
    Schlaf-Signal werden vorgeschlagen (wie bei peBs YourLoops bzw. Ladezustand des ersten Handys).
