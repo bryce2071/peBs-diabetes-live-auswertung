@@ -91,7 +91,7 @@ Tests: `python -m pytest -q tests`.
 
 ## Erklärungen in der Karte
 
-- Jede neue oder geänderte Funktion auch in den zugeklappten Erklärungen der Karte beschreiben – „Wichtig zu wissen“ und je Quelle „So funktioniert's“ (heute, Nacht/Morgenbericht, Tagesberichte, Verlauf – alles in `_hilfenHtml`) –, damit man sie später nachlesen kann.
+- Jede neue oder geänderte Funktion auch in den zugeklappten Erklärungen der Karte beschreiben – „Wichtig zu wissen“ und je Quelle „So funktioniert's“ (heute, Nacht/Morgenbericht, Tagesberichte, Verlauf – alles in `_hilfen`) –, damit man sie später nachlesen kann.
 - Kartenoption `hilfe: false` blendet die Erklärungen aus; `hilfe: true` zeigt „Wichtig zu wissen“ auch bei Nacht- und Tagesberichten (sonst nur bei „heute“).
 - Auf jeder beteiligten Seite: Nutzt eine Funktion eine andere peBs-Integration (z. B. Daten von peBs YourLoops über `yourloops.daten`), auch dort in deren Karte erklären.
 - Baustein `_hilfe(key, titel, punkte, nachsatz)`: `<details class="pebs-hilfe" data-hilfe="…">`, leere Punkte fallen weg; Aufgeklapptes bleibt beim Neuzeichnen offen (`_hilfeOffen`). Eingebaut am 7.12.2026 (1.4.0).
@@ -199,3 +199,22 @@ Das Repo ist öffentlich. Seit 6.12.2026 gilt (so für alle peBs-Repos festgeleg
   README stehen lassen.
 - Tests, Beispiele und Kommentare nur mit erfundenen Namen und Orten (z. B. „Musterstadt“): keine echten Namen,
   Adressen, Koordinaten, Kennzeichen, Vertrags- oder Versichertennummern, Zugangsdaten oder Messwerte.
+
+## Fragezeichen und Zahnrad (ab 1.12.0, gemeinsamer Baustein `PebsLeiste`)
+
+- Regel des Nutzers für alle peBs-Karten (30.12.2026): Erklärungen nur hinter einem Fragezeichen, Einstellungen nur hinter
+  einem Zahnrad, beide rechts über der Karte; Erklärungen einzelner Abschnitte hinter einem kleinen grünen Fragezeichen
+  am Abschnitt (31.12.2026).
+- Bausteine `PebsKlappen` und `PebsLeiste` (unverändert aus peBs Familienaufgaben 1.25.0) stehen nach „✕ zum Leeren“;
+  `PebsKlappen.anbinden(shadowRoot)` im Konstruktor. Die eigenen Pfeile (`summary > .pfeil`, Pfeil in `.b-mehr`) sind
+  ausgeblendet.
+- Die Liste steht mehrfach im selben Tab („Diabetes Live“: heute, Nacht, Tagesberichte). Deshalb `_hilfen()` (früher
+  `_hilfenHtml`) → `{ key, titelK, punkte, allgemein }`:
+  - mit `allgemein` (Liste „heute“ oder Kartenoption `hilfe: true`): Zeile über der Karte, `PebsLeiste.zeichnen` mit
+    „Zu dieser Liste“ und „Allgemein“; `pebsEinstellungenPlatz()` nur dann.
+  - sonst: kleines Fragezeichen (`_hilfeK`) rechts in der Kopfzeile (`.kopf.hk-kopf`; ohne Kopftext eine Zeile nur mit
+    dem Fragezeichen), Text direkt darunter.
+- Im Dashboard hat die Liste im Tab „Verlauf“ `hilfe: true` (einzige Liste dort, seit 1.1.2027) – sonst hätte der Tab
+  kein „Wichtig zu wissen“.
+- Geprüft am 1.1.2027: Tests und Test-Browser (echtes Chrome, erfundene Daten, 420 px): alle vier Varianten, Öffnen,
+  Neuzeichnen. Nicht geprüft: aufgeklappte Auswertung mit Bildansicht, echtes Home Assistant.
